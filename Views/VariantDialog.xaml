@@ -14,7 +14,7 @@
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                 <StackPanel Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <Image Source="{x:Bind Thumbnail, Mode=OneWay}" Width="72" Height="72" Stretch="Uniform" />
-                    <TextBlock Text="{x:Bind Name}" FontSize="12" FontWeight="Medium" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" Width="126" />
+                    <TextBlock Text="{x:Bind Name, Mode=OneWay}" FontSize="12" FontWeight="Medium" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" Width="126" />
                     <TextBlock Text="默认图标" FontSize="10" Foreground="{ThemeResource AccentFillColorDefaultBrush}"
                                Visibility="{x:Bind IsCurrentVariant, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
                 </StackPanel>

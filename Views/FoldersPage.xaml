@@ -44,11 +44,11 @@
                         <ProgressRing IsActive="{x:Bind IsBusy, Mode=OneWay}" Width="30" Height="30"
                                       HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,40,8" />
                     </Grid>
-                    <TextBlock Grid.Row="1" Text="{x:Bind Name}" FontWeight="SemiBold" FontSize="14"
+                    <TextBlock Grid.Row="1" Text="{x:Bind Name, Mode=OneWay}" FontWeight="SemiBold" FontSize="14"
                                HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,8,0,2" />
-                    <TextBlock Grid.Row="2" Text="{x:Bind StatusText}" FontSize="11" Opacity="0.72"
+                    <TextBlock Grid.Row="2" Text="{x:Bind StatusText, Mode=OneWay}" FontSize="11" Opacity="0.72"
                                HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Grid.Row="3" Text="{x:Bind LevelBadge}" FontSize="10" Opacity="0.5"
+                    <TextBlock Grid.Row="3" Text="{x:Bind LevelBadge, Mode=OneWay}" FontSize="10" Opacity="0.5"
                                HorizontalAlignment="Center" Margin="0,2,0,0" />
                 </Grid>
             </Border>
@@ -75,14 +75,14 @@
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
                     <Image Grid.Column="0" Source="{x:Bind IconPreview, Mode=OneWay}" Width="38" Height="38" Stretch="Uniform" VerticalAlignment="Center" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                        <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{x:Bind Path}" FontSize="11" Opacity="0.58" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{x:Bind Name, Mode=OneWay}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{x:Bind Path, Mode=OneWay}" FontSize="11" Opacity="0.58" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <Border Grid.Column="2" VerticalAlignment="Center" Padding="8,3" CornerRadius="4"
                             Background="{ThemeResource ControlFillColorSecondaryBrush}">
-                        <TextBlock Text="{x:Bind StatusText}" FontSize="11" TextTrimming="CharacterEllipsis" MaxWidth="220" />
+                        <TextBlock Text="{x:Bind StatusText, Mode=OneWay}" FontSize="11" TextTrimming="CharacterEllipsis" MaxWidth="220" />
                     </Border>
-                    <TextBlock Grid.Column="3" Text="{x:Bind LevelBadge}" FontSize="11" Opacity="0.6" VerticalAlignment="Center" MinWidth="64" TextAlignment="Right" />
+                    <TextBlock Grid.Column="3" Text="{x:Bind LevelBadge, Mode=OneWay}" FontSize="11" Opacity="0.6" VerticalAlignment="Center" MinWidth="64" TextAlignment="Right" />
                 </Grid>
             </Border>
         </DataTemplate>
@@ -96,13 +96,13 @@
         </ItemsPanelTemplate>
 
         <DataTemplate x:Key="RecommendTemplate" x:DataType="vm:IconItemViewModel">
-            <StackPanel Width="96" Padding="4" Spacing="3" ToolTipService.ToolTip="{x:Bind MatchHint}">
+            <StackPanel Width="96" Padding="4" Spacing="3" ToolTipService.ToolTip="{x:Bind MatchHint, Mode=OneWay}">
                 <Grid Width="60" Height="60" HorizontalAlignment="Center">
                     <FontIcon Glyph="&#xE8B7;" FontSize="44" Opacity="0.15" />
                     <Image Source="{x:Bind Thumbnail, Mode=OneWay}" Stretch="Uniform" />
                 </Grid>
-                <TextBlock Text="{x:Bind Name}" FontSize="10" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" />
-                <TextBlock Text="{x:Bind ScoreText}" FontSize="9" Opacity="0.55" TextAlignment="Center" />
+                <TextBlock Text="{x:Bind Name, Mode=OneWay}" FontSize="10" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                <TextBlock Text="{x:Bind ScoreText, Mode=OneWay}" FontSize="9" Opacity="0.55" TextAlignment="Center" />
             </StackPanel>
         </DataTemplate>
 
@@ -111,7 +111,7 @@
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     BorderThickness="1"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    ToolTipService.ToolTip="{x:Bind TagSummary}">
+                    ToolTipService.ToolTip="{x:Bind TagSummary, Mode=OneWay}">
                 <StackPanel Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <Grid Width="48" Height="46" HorizontalAlignment="Center">
                         <Border Width="38" Height="38" Margin="8,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
@@ -121,11 +121,11 @@
                             <Image Source="{x:Bind BackThumb1, Mode=OneWay}" Stretch="Uniform" Margin="2" />
                         </Border>
                         <Image Source="{x:Bind Thumbnail, Mode=OneWay}" Width="42" Height="42" Stretch="Uniform" Margin="-4,0,0,0" />
-                        <TextBlock Text="{x:Bind CountBadge}" FontSize="9" FontWeight="Bold" Foreground="{ThemeResource AccentFillColorDefaultBrush}"
+                        <TextBlock Text="{x:Bind CountBadge, Mode=OneWay}" FontSize="9" FontWeight="Bold" Foreground="{ThemeResource AccentFillColorDefaultBrush}"
                                    HorizontalAlignment="Right" VerticalAlignment="Top"
                                    Visibility="{x:Bind HasVariants, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
                     </Grid>
-                    <TextBlock Text="{x:Bind Name}" FontSize="9" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" Width="68" />
+                    <TextBlock Text="{x:Bind Name, Mode=OneWay}" FontSize="9" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" Width="68" />
                 </StackPanel>
             </Border>
         </DataTemplate>
@@ -232,7 +232,7 @@
         <Grid Grid.Row="1" ColumnDefinitions="*,340" ColumnSpacing="20">
             <Grid Grid.Column="0">
                 <ListView x:Name="FolderListView"
-                          ItemsSource="{x:Bind ViewModel.FolderItems}"
+                          ItemsSource="{x:Bind ViewModel.FolderItems, Mode=OneWay}"
                           SelectionMode="Extended"
                           SelectionChanged="FolderListView_SelectionChanged"
                           ItemContainerStyle="{StaticResource FolderItemContainerStyle}"
@@ -330,7 +330,7 @@
                                 </Grid>
                                 <TextBlock Text="{x:Bind ViewModel.VariantCountText, Mode=OneWay}" FontSize="11" Opacity="0.62" TextWrapping="Wrap" />
                                 <ListView x:Name="VariantStripList"
-                                          ItemsSource="{x:Bind ViewModel.CurrentIconVariants}"
+                                          ItemsSource="{x:Bind ViewModel.CurrentIconVariants, Mode=OneWay}"
                                           Height="84"
                                           SelectionMode="None"
                                           IsItemClickEnabled="True"
@@ -356,10 +356,10 @@
                                                     Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
                                                     BorderThickness="2"
                                                     BorderBrush="{x:Bind IsCurrentVariant, Mode=OneWay, Converter={StaticResource BoolToAccentBrush}}"
-                                                    ToolTipService.ToolTip="{x:Bind Name}">
+                                                    ToolTipService.ToolTip="{x:Bind Name, Mode=OneWay}">
                                                 <StackPanel Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
                                                     <Image Source="{x:Bind Thumbnail, Mode=OneWay}" Width="42" Height="42" Stretch="Uniform" />
-                                                    <TextBlock Text="{x:Bind Name}" FontSize="8" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" Width="48" />
+                                                    <TextBlock Text="{x:Bind Name, Mode=OneWay}" FontSize="8" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" Width="48" />
                                                 </StackPanel>
                                             </Border>
                                         </DataTemplate>
@@ -387,7 +387,7 @@
 
                             <TextBlock Text="推荐图标（点击立即应用）" FontSize="14" FontWeight="SemiBold" />
                             <GridView x:Name="RecommendGridView"
-                                      ItemsSource="{x:Bind ViewModel.RecommendedIcons}"
+                                      ItemsSource="{x:Bind ViewModel.RecommendedIcons, Mode=OneWay}"
                                       ItemTemplate="{StaticResource RecommendTemplate}"
                                       SelectionMode="None"
                                       IsItemClickEnabled="True"
@@ -404,7 +404,7 @@
                             <TextBlock Text="小图标库搜索" FontSize="14" FontWeight="SemiBold" />
                             <TextBox x:Name="MiniSearchBox" PlaceholderText="输入名称或标签，回车或实时搜索…" TextChanged="MiniSearchBox_TextChanged" />
                             <GridView x:Name="MiniLibraryGridView"
-                                      ItemsSource="{x:Bind ViewModel.MiniLibraryGroups}"
+                                      ItemsSource="{x:Bind ViewModel.MiniLibraryGroups, Mode=OneWay}"
                                       ItemTemplate="{StaticResource MiniGroupTemplate}"
                                       SelectionMode="None"
                                       IsItemClickEnabled="True"

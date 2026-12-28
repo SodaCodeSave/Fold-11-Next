@@ -109,7 +109,7 @@
                                 <Button Content="添加目录" Style="{StaticResource AccentButtonStyle}" Click="AddWatchFolder_Click" />
                                 <Button Content="移除选中" Click="RemoveWatchFolder_Click" />
                             </StackPanel>
-                            <ListView x:Name="WatchListView" ItemsSource="{x:Bind ViewModel.WatchFolderList}" MaxHeight="140" SelectionMode="Single" />
+                            <ListView x:Name="WatchListView" ItemsSource="{x:Bind ViewModel.WatchFolderList, Mode=OneWay}" MaxHeight="140" SelectionMode="Single" />
                         </StackPanel>
                     </controls:SettingsCard>
                 </StackPanel>

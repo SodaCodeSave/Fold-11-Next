@@ -1,0 +1,124 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Resolve version
+        shell: pwsh
+        run: |
+          $ref = "${{ github.ref_name }}"
+          if ($ref.StartsWith("refs/tags/")) { $ref = $ref.Substring(10) }
+          $ver = $ref.TrimStart('v')
+          if ([string]::IsNullOrWhiteSpace($ver)) { $ver = "0.0.0-ci" }
+          "APP_VERSION=$ver" >> $env:GITHUB_ENV
+          "TAG_NAME=$ref" >> $env:GITHUB_ENV
+          Write-Host "Building version $ver (ref $ref)"
+
+      - name: Publish WinUI 3 self-contained app
+        shell: pwsh
+        run: |
+          dotnet publish Fold11Next.csproj -c Release -r win-x64 -p:Platform=x64 `
+            -p:SelfContained=true -p:WindowsAppSDKSelfContained=true `
+            "-p:Version=$env:APP_VERSION" `
+            -o artifacts/publish
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify publish completeness
+        shell: pwsh
+        run: |
+          $required = @(
+            "Fold11Next.exe",
+            "Fold11Next.dll",
+            "Fold11Next.pri",
+            "App.xbf",
+            "MainWindow.xbf",
+            "Views/FoldersPage.xbf",
+            "Views/LibraryPage.xbf",
+            "Views/SettingsPage.xbf",
+            "Views/VariantDialog.xbf",
+            "Assets/Metadata/Folder11.json",
+            "Assets/app.ico"
+          )
+          foreach ($f in $required) {
+            $p = Join-Path "artifacts/publish" $f
+            if (-not (Test-Path $p)) { throw "Missing required publish file: $f" }
+          }
+          $xbfCount = (Get-ChildItem -Path "artifacts/publish" -Recurse -Filter "*.xbf").Count
+          Write-Host "Verified publish folder: $xbfCount .xbf files present."
+          if ($xbfCount -lt 5) { throw "Too few compiled XBF files in publish output." }
+
+      - name: Create zip package
+        shell: pwsh
+        run: |
+          $zipPath = "artifacts/Fold11Next-$env:APP_VERSION-win-x64.zip"
+          7z a -tzip -mx=7 $zipPath "./artifacts/publish/*" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "7z packaging failed" }
+          $sizeMB = [Math]::Round((Get-Item $zipPath).Length / 1MB, 1)
+          Write-Host "Created $zipPath ($sizeMB MB)"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fold11Next-win-x64
+          path: artifacts/Fold11Next-*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $zipPath = Resolve-Path "artifacts/Fold11Next-$env:APP_VERSION-win-x64.zip"
+          $notes = @"
+          ## Fold 11 Next $env:TAG_NAME
+
+          基于 **C# / WinUI 3 + Windows App SDK** 的原生 Fluent Design 文件夹图标工作室，内置 Folder11 图标库（1982 个图标合并为 1390 组变体）。
+
+          ### 下载与运行
+          1. 下载下方 **`Fold11Next-$env:APP_VERSION-win-x64.zip`**（自包含包，**无需安装 .NET 运行时**）。
+          2. 解压到任意位置，双击 **`Fold11Next.exe`** 即可运行（支持 Windows 10 19041+ / Windows 11 x64）。
+          3. 图标默认按需下载到本地缓存（下载源已配置 gh-proxy 加速），也可在“设置 → 图标缓存”一键预下载全部图标。
+
+          ### 核心功能
+          - 文件夹拖入自动按名称匹配换图标、一键批量匹配、自定义子文件夹递归深度
+          - AI 智能选图标（本地语义引擎开箱即用 + 可选 OpenAI 兼容大模型接口精排）
+          - 变体合并叠放展示、详情面板变体一键切换、本地自定义图片/ICO 导入、8 色文件夹配色染色
+          - Ctrl+Z 撤销图标更改、一键清空列表、一键清空恢复默认（自动备份还原原始 desktop.ini）
+          - 资源管理器右键菜单、监控目录新建/重命名自动补图标、图标方案 JSON 导出/导入
+          - 图标与缩略图本地永久缓存，重启秒加载
+          "@
+          $notesFile = "artifacts/release-notes.md"
+          $notes | Out-File -FilePath $notesFile -Encoding utf8
+
+          gh release view $env:TAG_NAME --repo "$env:GITHUB_REPOSITORY" 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release $env:TAG_NAME already exists, uploading asset with --clobber"
+            gh release upload $env:TAG_NAME $zipPath --clobber --repo $env:GITHUB_REPOSITORY
+          } else {
+            gh release create $env:TAG_NAME $zipPath `
+              --title "Fold 11 Next $env:TAG_NAME" `
+              --notes-file $notesFile `
+              --repo $env:GITHUB_REPOSITORY
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
