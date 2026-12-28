@@ -92,6 +92,42 @@
                 </StackPanel>
 
                 <StackPanel Spacing="4">
+                    <TextBlock Text="系统与自动化" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="资源管理器右键菜单与后台自动监控" FontSize="12" Opacity="0.65" Margin="0,0,0,6" />
+
+                    <controls:SettingsCard Header="资源管理器右键菜单" Description="开启后，在文件夹上右键点击“显示更多选项”（或 Shift+F10）可直接按名称换图标、打开选图标或恢复默认（写入当前用户 HKCU，无需管理员权限）。">
+                        <ToggleSwitch IsOn="{x:Bind ViewModel.IsContextMenuEnabled, Mode=TwoWay}" OnContent="" OffContent="" />
+                    </controls:SettingsCard>
+
+                    <controls:SettingsCard Header="监控目录自动换图标" Description="开启后持续监控下方添加的目录：一旦新建或重命名子文件夹，自动按新名称匹配并应用图标（无需打开文件夹列表）。">
+                        <ToggleSwitch IsOn="{x:Bind ViewModel.AutoWatchEnabled, Mode=TwoWay}" OnContent="" OffContent="" />
+                    </controls:SettingsCard>
+
+                    <controls:SettingsCard Header="监控的目录列表" Description="{x:Bind ViewModel.WatchStatusText, Mode=OneWay}">
+                        <StackPanel Spacing="8" Width="360">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="添加目录" Style="{StaticResource AccentButtonStyle}" Click="AddWatchFolder_Click" />
+                                <Button Content="移除选中" Click="RemoveWatchFolder_Click" />
+                            </StackPanel>
+                            <ListView x:Name="WatchListView" ItemsSource="{x:Bind ViewModel.WatchFolderList}" MaxHeight="140" SelectionMode="Single" />
+                        </StackPanel>
+                    </controls:SettingsCard>
+                </StackPanel>
+
+                <StackPanel Spacing="4">
+                    <TextBlock Text="图标方案导入与导出" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="把当前设置好的整套图标保存为 JSON 配置文件，换电脑或重装系统一键还原" FontSize="12" Opacity="0.65" Margin="0,0,0,6" />
+
+                    <controls:SettingsCard Header="导出当前图标方案" Description="导出所有已设置图标的目录与图标映射（自定义染色与本地导入图标会自动内嵌到 JSON 中）">
+                        <Button Content="导出方案 (.json)" Style="{StaticResource AccentButtonStyle}" Click="ExportPreset_Click" />
+                    </controls:SettingsCard>
+
+                    <controls:SettingsCard Header="导入图标方案" Description="读取 .json 方案并应用到对应路径的文件夹（库内图标自动走本地缓存，内嵌图标直接落盘；按 Ctrl+Z 可撤销本次导入）">
+                        <Button Content="导入方案…" Click="ImportPreset_Click" />
+                    </controls:SettingsCard>
+                </StackPanel>
+
+                <StackPanel Spacing="4">
                     <TextBlock Text="外观" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,6" />
                     <controls:SettingsCard Header="应用主题" Description="立即切换界面主题，Mica 云母背景自动适配">
                         <ComboBox SelectedIndex="{x:Bind ViewModel.ThemeIndex, Mode=TwoWay}" Width="180">
@@ -102,6 +138,7 @@
                     </controls:SettingsCard>
                 </StackPanel>
 
+                <TextBlock Text="图标数据来自 icon11-community/Folder11 与 icon11-community/Folder-Ico 社区开源仓库，图标版权归各位贡献作者所有。" FontSize="11" Opacity="0.55" TextWrapping="Wrap" />
             </StackPanel>
         </ScrollViewer>
     </Grid>

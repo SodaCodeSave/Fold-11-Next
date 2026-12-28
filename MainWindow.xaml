@@ -90,6 +90,7 @@
 
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Modifiers="Control" Key="K" Invoked="CtrlK_Invoked" />
+            <KeyboardAccelerator Modifiers="Control" Key="Z" Invoked="CtrlZ_Invoked" />
         </Grid.KeyboardAccelerators>
     </Grid>
 </Window>

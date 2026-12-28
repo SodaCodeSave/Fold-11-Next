@@ -24,6 +24,17 @@ public partial class MainViewModel : ObservableObject
     public FolderIconService FolderIcons { get; }
     public MatchEngine Matcher { get; }
     public AiIconService Ai { get; }
+    public CustomIconService CustomIcons { get; }
+    public ContextMenuService ContextMenu { get; }
+    public PresetService PresetSvc { get; }
+    private readonly FolderWatcherService _watcher;
+    private readonly Queue<string> _watchQueue = new();
+    private int _watchProcessing;
+
+    private sealed record FolderUndoSnapshot(string FolderPath, string? PreviousIconName, string? PreviousIcoFilePath);
+    private sealed record UndoBatch(string Description, List<FolderUndoSnapshot> Items);
+    private readonly Stack<UndoBatch> _undoStack = new();
+    private const int MaxUndoDepth = 25;
 
     public ObservableCollection<FolderItemViewModel> FolderItems { get; } = new();
     public ObservableCollection<FolderItemViewModel> SelectedFolders { get; } = new();
@@ -47,6 +58,11 @@ public partial class MainViewModel : ObservableObject
 
     public bool IsAiConfigured => Ai.IsLlmConfigured;
     public ObservableCollection<IconGroupViewModel> MiniLibraryGroups { get; } = new();
+    public ObservableCollection<string> WatchFolderList { get; } = new();
+
+    [ObservableProperty] private bool _isContextMenuEnabled;
+    [ObservableProperty] private bool _autoWatchEnabled;
+    [ObservableProperty] private string _watchStatusText = "未启用目录监控。";
     [ObservableProperty] private Microsoft.UI.Xaml.Media.ImageSource? _selectedPreview;
     [ObservableProperty] private bool _hasIconVariants;
     [ObservableProperty] private string _variantCountText = string.Empty;
@@ -91,6 +107,15 @@ public partial class MainViewModel : ObservableObject
         FolderIcons = folderIcons;
         Matcher = matcher;
         Ai = ai;
+        CustomIcons = new CustomIconService(catalog);
+        ContextMenu = new ContextMenuService();
+        PresetSvc = new PresetService();
+        _watcher = new FolderWatcherService();
+        _watcher.OnFoldersDetected += OnWatchedFoldersDetected;
+        _isContextMenuEnabled = ContextMenu.IsEnabled();
+        _autoWatchEnabled = SettingsSvc.Settings.AutoWatchEnabled;
+        foreach (var wf in SettingsSvc.Settings.WatchFolders) WatchFolderList.Add(wf);
+        RefreshWatchStatusText();
 
         RecursionDepth = SettingsSvc.Settings.RecursionDepth;
         AutoMatchOnImport = SettingsSvc.Settings.AutoMatchOnImport;
@@ -163,6 +188,28 @@ public partial class MainViewModel : ObservableObject
     partial void OnMiniLibrarySearchTextChanged(string value)
     {
         _ = RefreshMiniLibraryAsync();
+    }
+
+    partial void OnIsContextMenuEnabledChanged(bool value)
+    {
+        try
+        {
+            ContextMenu.SetEnabled(value);
+            ShowInfo(value ? "右键菜单已启用" : "右键菜单已关闭",
+                value ? "在文件夹上右键点击“显示更多选项”（或按 Shift+F10）即可看到 Fold 11 Next 菜单项。" : "资源管理器右键菜单项已移除。",
+                InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            ShowInfo("设置失败", ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    partial void OnAutoWatchEnabledChanged(bool value)
+    {
+        SettingsSvc.Settings.AutoWatchEnabled = value;
+        SettingsSvc.SaveSettings();
+        RefreshWatcherConfig();
     }
 
     partial void OnThemeIndexChanged(int value)
@@ -549,6 +596,7 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
+        CaptureUndo(items.Select(i => i.Path), sourceLabel);
         IsBusy = true;
         IsProgressVisible = true;
         ProgressMaximum = items.Count;
@@ -693,6 +741,7 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
+        CaptureUndo(list.Select(i => i.Path), $"应用图标 {icon.DisplayName}");
         IsBusy = true;
         try
         {
@@ -733,6 +782,7 @@ public partial class MainViewModel : ObservableObject
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var f in FolderItems) paths.Add(f.Path);
             foreach (var p in SettingsSvc.Session.AppliedIcons.Keys) paths.Add(p);
+            CaptureUndo(paths, "清空恢复默认");
 
             int restored = 0, failed = 0;
             IsProgressVisible = true;
@@ -781,6 +831,7 @@ public partial class MainViewModel : ObservableObject
     {
         if (SelectedFolders.Count == 0) return;
         var targets = SelectedFolders.ToList();
+        CaptureUndo(targets.Select(t => t.Path), "恢复选中项默认图标");
         IsBusy = true;
         try
         {
@@ -803,6 +854,388 @@ public partial class MainViewModel : ObservableObject
         finally { IsBusy = false; }
     }
 
+
+
+    private void RefreshWatcherConfig()
+    {
+        _watcher.Configure(AutoWatchEnabled, WatchFolderList.ToList(), SkipHiddenSystem);
+        RefreshWatchStatusText();
+    }
+
+    private void RefreshWatchStatusText()
+    {
+        WatchStatusText = AutoWatchEnabled
+            ? $"正在监控 {WatchFolderList.Count} 个目录，新建或重命名子文件夹会自动匹配换图标。"
+            : "未启用目录监控。";
+    }
+
+    public void InitializeWatcher() => RefreshWatcherConfig();
+
+    public void AddWatchFolders(IEnumerable<string> paths)
+    {
+        bool changed = false;
+        foreach (var p in paths)
+        {
+            if (!string.IsNullOrWhiteSpace(p) && Directory.Exists(p) && !WatchFolderList.Contains(p, StringComparer.OrdinalIgnoreCase))
+            {
+                WatchFolderList.Add(p);
+                changed = true;
+            }
+        }
+        if (changed)
+        {
+            SettingsSvc.Settings.WatchFolders = WatchFolderList.ToList();
+            SettingsSvc.SaveSettings();
+            RefreshWatcherConfig();
+        }
+    }
+
+    public void RemoveWatchFolder(string path)
+    {
+        for (int i = WatchFolderList.Count - 1; i >= 0; i--)
+            if (WatchFolderList[i].Equals(path, StringComparison.OrdinalIgnoreCase))
+                WatchFolderList.RemoveAt(i);
+        SettingsSvc.Settings.WatchFolders = WatchFolderList.ToList();
+        SettingsSvc.SaveSettings();
+        RefreshWatcherConfig();
+    }
+
+    private void OnWatchedFoldersDetected(IReadOnlyList<string> paths)
+    {
+        lock (_watchQueue)
+        {
+            foreach (var p in paths) _watchQueue.Enqueue(p);
+        }
+        if (Interlocked.CompareExchange(ref _watchProcessing, 1, 0) != 0) return;
+        _ = Task.Run(ProcessWatchQueueAsync);
+    }
+
+    private async Task ProcessWatchQueueAsync()
+    {
+        try
+        {
+            while (true)
+            {
+                List<string> batch;
+                lock (_watchQueue)
+                {
+                    if (_watchQueue.Count == 0)
+                    {
+                        _watchProcessing = 0;
+                        return;
+                    }
+                    var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    while (_watchQueue.Count > 0 && set.Count < 30) set.Add(_watchQueue.Dequeue());
+                    batch = set.ToList();
+                }
+
+                foreach (var dir in batch)
+                {
+                    try
+                    {
+                        if (!Directory.Exists(dir)) continue;
+                        string name = Path.GetFileName(dir.TrimEnd(Path.DirectorySeparatorChar));
+                        if (string.IsNullOrEmpty(name)) continue;
+                        var matches = Matcher.Match(name, dir, 1, deepSemantic: true);
+                        if (matches.Count == 0) continue;
+                        var icon = matches[0].Icon;
+                        string icoPath = Cache.GetCachedIcoPath(icon) ?? await Cache.EnsureIconAsync(icon);
+                        string d = dir;
+                        await Task.Run(() => FolderIcons.ApplyIcon(d, icoPath));
+                        SettingsSvc.Session.AppliedIcons[d] = icon.Name;
+                        SettingsSvc.SaveSession();
+                        _dispatcher.TryEnqueue(() =>
+                            ShowInfo("监控自动换图标", $"已为“{name}”应用图标 {icon.DisplayName}。", InfoBarSeverity.Success));
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+        }
+        catch
+        {
+            _watchProcessing = 0;
+        }
+    }
+
+    public async Task ImportCustomImagesAsync(IEnumerable<string> paths)
+    {
+        var entries = await CustomIcons.ImportImagesAsync(paths);
+        Matcher.RebuildIndex();
+        RefreshCacheStats();
+        await RefreshLibraryAsync();
+        await RefreshMiniLibraryAsync();
+
+        if (entries.Count == 0)
+        {
+            ShowInfo("未导入图标", "请选择有效的图标图片（支持 .ico / .png / .jpg / .bmp）。", InfoBarSeverity.Warning);
+            return;
+        }
+
+        if (SelectedFolders.Count > 0)
+            await ApplySpecificIconAsync(entries[0]);
+
+        ShowInfo("本地图标已导入", $"已导入 {entries.Count} 个自定义图标到本地库（图标库“自定义图标”分类可直接找到）" +
+            (SelectedFolders.Count > 0 ? $"，并已应用到当前选中的 {SelectedFolders.Count} 个文件夹。" : "，选中文件夹后点击图标即可应用。"),
+            InfoBarSeverity.Success);
+    }
+
+    public async Task ApplyHueToSelectionAsync(int hueDegrees)
+    {
+        if (SelectedFolders.Count == 0)
+        {
+            ShowInfo("请先选择文件夹", "先在列表中选中要染色的文件夹，再点击颜色色板。", InfoBarSeverity.Warning);
+            return;
+        }
+        var targets = SelectedFolders.ToList();
+        if (targets.Any(t => string.IsNullOrEmpty(t.AppliedIconName)))
+            await RunBatchAsync(targets.Where(t => string.IsNullOrEmpty(t.AppliedIconName)).ToList(), false, true, "染色前先匹配图标");
+
+        var primary = targets[0];
+        string baseName = StripHueSuffix(string.IsNullOrEmpty(primary.AppliedIconName) ? primary.MatchedIconName : primary.AppliedIconName);
+        var baseIcon = Catalog.GetByName(baseName);
+        if (baseIcon == null)
+        {
+            ShowInfo("未找到基础图标", "该图标不在图标库中，暂不支持染色。", InfoBarSeverity.Warning);
+            return;
+        }
+
+        try
+        {
+            var tinted = await CustomIcons.GetOrCreateTintedIconAsync(baseIcon, hueDegrees);
+            await ApplySpecificIconAsync(tinted, targets);
+            foreach (var t in targets)
+            {
+                t.MatchReason = hueDegrees == 0 ? "恢复原始配色" : $"自定义染色（色相偏移 {hueDegrees}°）";
+                t.StatusText = $"已染色 · {tinted.DisplayName}";
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowInfo("染色失败", ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private static string StripHueSuffix(string name)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(name, @"^(.*)_hue\d+$");
+        return m.Success ? m.Groups[1].Value : name;
+    }
+
+    private void CaptureUndo(IEnumerable<string> folderPaths, string description)
+    {
+        var snapshots = new List<FolderUndoSnapshot>();
+        foreach (var path in folderPaths.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            string? prevIco = FolderIcons.ReadCustomIconPath(path);
+            string? prevName = null;
+            var existingItem = FolderItems.FirstOrDefault(f => f.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrEmpty(existingItem?.AppliedIconName)) prevName = existingItem!.AppliedIconName;
+            else if (SettingsSvc.Session.AppliedIcons.TryGetValue(path, out var sName)) prevName = sName;
+            else if (prevIco != null) prevName = Path.GetFileNameWithoutExtension(prevIco);
+            snapshots.Add(new FolderUndoSnapshot(path, prevName, prevIco));
+        }
+        if (snapshots.Count == 0) return;
+        _undoStack.Push(new UndoBatch(description, snapshots));
+        while (_undoStack.Count > MaxUndoDepth)
+        {
+            var arr = _undoStack.ToArray();
+            _undoStack.Clear();
+            for (int i = arr.Length - 2; i >= 0; i--) _undoStack.Push(arr[i]);
+        }
+    }
+
+    public async Task UndoLastOperationAsync()
+    {
+        if (IsBusy)
+        {
+            ShowInfo("正在处理中", "当前批量任务执行中，完成后再按 Ctrl+Z 撤销。", InfoBarSeverity.Informational);
+            return;
+        }
+        if (_undoStack.Count == 0)
+        {
+            ShowInfo("无可撤销操作", "当前没有可撤销的图标更改（Ctrl+Z 可撤销批量匹配、换图标、染色或恢复默认）。", InfoBarSeverity.Informational);
+            return;
+        }
+
+        var batch = _undoStack.Pop();
+        IsBusy = true;
+        int restored = 0, failed = 0;
+        try
+        {
+            foreach (var snap in batch.Items)
+            {
+                try
+                {
+                    string pathCopy = snap.FolderPath;
+                    if (!string.IsNullOrEmpty(snap.PreviousIcoFilePath) && File.Exists(snap.PreviousIcoFilePath))
+                    {
+                        string icoPath = snap.PreviousIcoFilePath;
+                        if (!icoPath.StartsWith(AppPaths.IconStoreDir, StringComparison.OrdinalIgnoreCase))
+                        {
+                            string stableName = "undo_" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                                System.Text.Encoding.UTF8.GetBytes(icoPath.ToLowerInvariant())))[..12].ToLowerInvariant() + ".ico";
+                            string stablePath = Path.Combine(AppPaths.IconStoreDir, stableName);
+                            if (!File.Exists(stablePath)) File.Copy(icoPath, stablePath);
+                            icoPath = stablePath;
+                        }
+                        await Task.Run(() => FolderIcons.ApplyIcon(pathCopy, icoPath));
+                    }
+                    else
+                    {
+                        await Task.Run(() => FolderIcons.ClearIcon(pathCopy));
+                    }
+
+                    SettingsSvc.Session.AppliedIcons.Remove(pathCopy);
+                    var item = FolderItems.FirstOrDefault(f => f.Path.Equals(snap.FolderPath, StringComparison.OrdinalIgnoreCase));
+                    if (item != null)
+                    {
+                        item.AppliedIconName = snap.PreviousIconName ?? string.Empty;
+                        item.IsApplied = !string.IsNullOrEmpty(item.AppliedIconName);
+                        item.IsMatched = item.IsApplied;
+                        item.StatusText = item.IsApplied ? $"已恢复 · {item.AppliedIconName}" : "已恢复默认";
+                        if (!item.IsApplied) SettingsSvc.Session.AppliedIcons.Remove(snap.FolderPath);
+                        else SettingsSvc.Session.AppliedIcons[snap.FolderPath] = item.AppliedIconName;
+                        _ = LoadFolderPreviewAsync(item);
+                    }
+                    restored++;
+                }
+                catch { failed++; }
+            }
+
+            SettingsSvc.SaveSession();
+            await Task.Run(() => FolderIcons.RefreshExplorerIcons());
+            UpdateSummary();
+            if (SelectedFolders.Count > 0) OnSelectionChanged(SelectedFolders.ToList());
+            ShowInfo("已撤销（Ctrl+Z）", $"已撤销「{batch.Description}」，恢复 {restored} 个文件夹到之前状态" +
+                (failed > 0 ? $"（{failed} 个恢复失败）。" : "。"), failed > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
+        }
+        finally { IsBusy = false; }
+    }
+
+    public PresetFile BuildPreset(string name)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var kv in SettingsSvc.Session.AppliedIcons) map[kv.Key] = kv.Value;
+        foreach (var item in FolderItems)
+            if (!string.IsNullOrEmpty(item.AppliedIconName)) map[item.Path] = item.AppliedIconName;
+
+        var entries = new List<PresetEntry>();
+        foreach (var kv in map)
+        {
+            var entry = new PresetEntry
+            {
+                Path = kv.Key,
+                FolderName = System.IO.Path.GetFileName(kv.Key.TrimEnd('\\')),
+                IconName = kv.Value
+            };
+            var cat = Catalog.GetByName(kv.Value);
+            bool needEmbed = cat == null || (cat.Categories != null && cat.Categories.Contains("__custom")) || kv.Value.Contains("_hue");
+            if (needEmbed)
+            {
+                string ico = System.IO.Path.Combine(AppPaths.IconStoreDir, cat?.SafeFileName ?? kv.Value + ".ico");
+                if (cat != null) ico = System.IO.Path.Combine(AppPaths.IconStoreDir, cat.SafeFileName + ".ico");
+                else ico = System.IO.Path.Combine(AppPaths.IconStoreDir, kv.Value + ".ico");
+                if (File.Exists(ico)) entry.EmbeddedIcoBase64 = Convert.ToBase64String(File.ReadAllBytes(ico));
+            }
+            entries.Add(entry);
+        }
+        return new PresetFile { Name = name, Entries = entries };
+    }
+
+    public void ExportPresetToFile(string targetPath)
+    {
+        var preset = BuildPreset(Path.GetFileNameWithoutExtension(targetPath));
+        PresetService.WriteJsonToPath(targetPath, preset);
+        ShowInfo("方案已导出", $"已将 {preset.Entries.Count} 个文件夹的图标配置保存到：\n{targetPath}", InfoBarSeverity.Success);
+    }
+
+    public async Task ImportPresetFromFileAsync(string sourcePath)
+    {
+        PresetFile preset;
+        try { preset = PresetSvc.ReadFromFile(sourcePath); }
+        catch (Exception ex)
+        {
+            ShowInfo("导入失败", ex.Message, InfoBarSeverity.Error);
+            return;
+        }
+
+        var validEntries = preset.Entries.Where(e => Directory.Exists(e.Path)).ToList();
+        if (validEntries.Count == 0)
+        {
+            ShowInfo("无匹配目录", $"方案包含 {preset.Entries.Count} 条记录，但这些文件夹路径在当前电脑上都不存在。", InfoBarSeverity.Warning);
+            return;
+        }
+
+        CaptureUndo(validEntries.Select(e => e.Path), "导入图标方案");
+        IsBusy = true;
+        int ok = 0, fail = 0;
+        try
+        {
+            foreach (var e in validEntries)
+            {
+                try
+                {
+                    string icoPath;
+                    string recordKey = e.IconName;
+                    if (!string.IsNullOrEmpty(e.EmbeddedIcoBase64))
+                    {
+                        icoPath = PresetService.MaterializeEmbeddedIcon(e.EmbeddedIcoBase64)!;
+                        string newKey = Path.GetFileNameWithoutExtension(icoPath);
+                        Catalog.RegisterGeneratedIcon(new IconEntry
+                        {
+                            Name = newKey,
+                            DisplayName = e.IconName,
+                            Category = "__custom",
+                            Categories = new List<string> { "__custom" }
+                        });
+                        recordKey = newKey;
+                    }
+                    else
+                    {
+                        var icon = Catalog.GetByName(e.IconName);
+                        if (icon == null) { fail++; continue; }
+                        icoPath = Cache.GetCachedIcoPath(icon) ?? await Cache.EnsureIconAsync(icon);
+                    }
+                    string p = e.Path;
+                    await Task.Run(() => FolderIcons.ApplyIcon(p, icoPath));
+                    SettingsSvc.Session.AppliedIcons[p] = recordKey;
+                    var item = FolderItems.FirstOrDefault(f => f.Path.Equals(p, StringComparison.OrdinalIgnoreCase));
+                    if (item != null)
+                    {
+                        item.AppliedIconName = recordKey;
+                        item.IsApplied = true;
+                        item.StatusText = "已按方案应用";
+                        _ = LoadFolderPreviewAsync(item);
+                    }
+                    ok++;
+                }
+                catch { fail++; }
+            }
+            SettingsSvc.SaveSession();
+            await Task.Run(() => FolderIcons.RefreshExplorerIcons());
+            UpdateSummary();
+            RefreshCacheStats();
+            ShowInfo("方案导入完成", $"成功应用 {ok} 个文件夹，跳过 {preset.Entries.Count - ok} 条（目录不存在或失败 {fail}）。按 Ctrl+Z 可撤销本次导入。",
+                fail > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
+        }
+        finally { IsBusy = false; }
+    }
+
+    public void FocusFolderInWorkspace(string folderPath)
+    {
+        if (!Directory.Exists(folderPath)) return;
+        var existing = FolderItems.FirstOrDefault(f => f.Path.Equals(folderPath, StringComparison.OrdinalIgnoreCase));
+        if (existing == null)
+        {
+            _ = ImportFoldersAsync(new[] { folderPath });
+            return;
+        }
+        SelectedFolders.Clear();
+        SelectedFolders.Add(existing);
+        OnSelectionChanged(new List<FolderItemViewModel> { existing });
+    }
 
     public void ClearListOnly()
     {

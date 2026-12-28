@@ -13,6 +13,8 @@ public sealed class AppSettings
     public string LlmBaseUrl { get; set; } = "https://api.deepseek.com/v1";
     public string LlmModel { get; set; } = "deepseek-chat";
     public string LlmApiKeyProtected { get; set; } = string.Empty;
+    public bool AutoWatchEnabled { get; set; }
+    public List<string> WatchFolders { get; set; } = new();
 
     public string GetLlmApiKey() => Win32Interop.UnprotectString(LlmApiKeyProtected);
     public void SetLlmApiKey(string key) => LlmApiKeyProtected = Win32Interop.ProtectString(key);

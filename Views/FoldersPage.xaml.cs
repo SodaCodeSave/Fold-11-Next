@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Fold11Next.Helpers;
 using Fold11Next.Models;
+using Fold11Next.Services;
 using Fold11Next.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -239,10 +240,13 @@ public sealed partial class FoldersPage : Page
         {
             var storageItems = await e.DataView.GetStorageItemsAsync();
             var folders = storageItems.OfType<Windows.Storage.StorageFolder>().Select(f => f.Path).ToList();
-            if (folders.Count > 0)
-                await ViewModel.ImportFoldersAsync(folders);
-            else
-                ViewModel.ShowInfo("提示", "拖入的内容中没有文件夹，请拖入文件夹。", InfoBarSeverity.Warning);
+            var images = storageItems.Where(s => !s.IsOfType(Windows.Storage.StorageItemTypes.Folder) &&
+                CustomIconService.IsSupportedImage(s.Path)).Select(s => s.Path).ToList();
+
+            if (folders.Count > 0) await ViewModel.ImportFoldersAsync(folders);
+            if (images.Count > 0) await ViewModel.ImportCustomImagesAsync(images);
+            if (folders.Count == 0 && images.Count == 0)
+                ViewModel.ShowInfo("提示", "请拖入文件夹或图标图片（.ico / .png / .jpg / .bmp）。", InfoBarSeverity.Warning);
         }
         finally
         {
@@ -302,4 +306,19 @@ public sealed partial class FoldersPage : Page
     }
 
     private void ClearList_Click(object sender, RoutedEventArgs e) => ViewModel.ClearListOnly();
+
+    private async void ImportLocalIcon_Click(object sender, RoutedEventArgs e)
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.WindowInstance!);
+        var files = await Task.Run(() => FolderDialog.PickFiles(hwnd, "选择要导入的图标图片（可多选）"));
+        var images = files.Where(CustomIconService.IsSupportedImage).ToList();
+        if (images.Count > 0) await ViewModel.ImportCustomImagesAsync(images);
+        else if (files.Count > 0) ViewModel.ShowInfo("不支持的格式", "请选择 .ico、.png、.jpg 或 .bmp 格式的图片文件。", InfoBarSeverity.Warning);
+    }
+
+    private async void HueSwatch_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string tag && int.TryParse(tag, out int hue))
+            await ViewModel.ApplyHueToSelectionAsync(hue);
+    }
 }

@@ -7,6 +7,15 @@ public sealed class IconEntry
     [JsonPropertyName("name")]
     public string Name { get; set; } = string.Empty;
 
+    private string? _displayName;
+
+    [JsonIgnore]
+    public string DisplayName
+    {
+        get => string.IsNullOrEmpty(_displayName) ? Name : _displayName;
+        set => _displayName = value;
+    }
+
     [JsonPropertyName("author")]
     public string Author { get; set; } = string.Empty;
 
@@ -112,3 +121,11 @@ public sealed class RuleWeights
 }
 
 public sealed record IconMatchResult(IconEntry Icon, double Score, string Reason, string Source);
+
+
+public sealed class CustomIconRecord
+{
+    public string Name { get; set; } = string.Empty;
+    public string DisplayName { get; set; } = string.Empty;
+    public string SourceFile { get; set; } = string.Empty;
+}

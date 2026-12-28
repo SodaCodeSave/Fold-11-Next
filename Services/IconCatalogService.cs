@@ -11,6 +11,7 @@ public sealed class IconCatalogService
     private List<CategoryInfo> _categories = new();
     private readonly Dictionary<string, List<IconEntry>> _variantGroups = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _iconToGroupKey = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<IconEntry> _customIcons = new();
 
     public IReadOnlyList<IconEntry> Icons => _icons;
     public IReadOnlyList<CategoryInfo> Categories => _categories;
@@ -125,6 +126,8 @@ public sealed class IconCatalogService
             {
             }
         }
+    
+        LoadCustomIconsFromDisk();
     }
 
 
@@ -178,6 +181,24 @@ public sealed class IconCatalogService
         return int.TryParse(rest, out int n) ? n : int.MaxValue;
     }
 
+
+    public void RegisterCustomIcons(IEnumerable<IconEntry> customIcons)
+    {
+        _icons.RemoveAll(i => i.Categories != null && i.Categories.Contains("__custom"));
+        _customIcons.Clear();
+        _customIcons.AddRange(customIcons);
+        _icons.InsertRange(0, _customIcons);
+        foreach (var c in _customIcons) _byName[c.Name] = c;
+        BuildVariantGroups();
+    }
+
+    public void RegisterGeneratedIcon(IconEntry entry)
+    {
+        if (!_icons.Any(i => i.Name.Equals(entry.Name, StringComparison.OrdinalIgnoreCase)))
+            _icons.Add(entry);
+        _byName[entry.Name] = entry;
+    }
+
     public string GetGroupKey(string iconName) =>
         _iconToGroupKey.TryGetValue(iconName, out var key) ? key : iconName;
 
@@ -201,6 +222,34 @@ public sealed class IconCatalogService
         return result;
     }
 
+    private void LoadCustomIconsFromDisk()
+    {
+        if (!File.Exists(AppPaths.CustomIconsManifestPath)) return;
+        try
+        {
+            var records = JsonSerializer.Deserialize<List<CustomIconRecord>>(File.ReadAllText(AppPaths.CustomIconsManifestPath));
+            if (records == null) return;
+            var list = new List<IconEntry>();
+            foreach (var r in records)
+            {
+                string ico = Path.Combine(AppPaths.IconStoreDir, r.Name + ".ico");
+                if (!File.Exists(ico)) continue;
+                list.Add(new IconEntry
+                {
+                    Name = r.Name,
+                    DisplayName = string.IsNullOrWhiteSpace(r.DisplayName) ? r.Name : r.DisplayName,
+                    Category = "__custom",
+                    Categories = new List<string> { "__custom" },
+                    Tags = (r.DisplayName ?? r.Name).Split(new[] { ' ', '-', '_' }, StringSplitOptions.RemoveEmptyEntries).Concat(new[] { "custom" }).ToList()
+                });
+            }
+            RegisterCustomIcons(list);
+        }
+        catch
+        {
+        }
+    }
+
     public IconEntry? GetByName(string name) => _byName.TryGetValue(name, out var entry) ? entry : null;
 
     public List<CategoryInfo> GetCategoryChoices()
@@ -209,6 +258,7 @@ public sealed class IconCatalogService
         {
             new() { Id = string.Empty, DisplayName = "全部分类" }
         };
+        list.Add(new CategoryInfo { Id = "__custom", DisplayName = "自定义图标" });
         list.AddRange(_categories.OrderBy(c => c.Parent == null ? 0 : 1).ThenBy(c => c.DisplayName));
         return list;
     }
@@ -217,10 +267,16 @@ public sealed class IconCatalogService
     public List<List<IconEntry>> SearchGroups(string? query, string? categoryId, int limit = 1000)
     {
         var results = new List<List<IconEntry>>();
-        foreach (var group in _variantGroups.Values)
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var icon in _icons)
         {
             if (results.Count >= limit) break;
-            var main = group[0];
+            string gk = GetGroupKey(icon.Name);
+            if (!keys.Add(gk)) continue;
+
+            var group = GetVariantsFor(icon.Name);
+            if (group.Count == 0) group = new List<IconEntry> { icon };
 
             if (!string.IsNullOrWhiteSpace(categoryId))
             {
@@ -234,7 +290,7 @@ public sealed class IconCatalogService
             {
                 var terms = query.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 bool allMatch = terms.All(t =>
-                    group.Any(i => i.Name.Contains(t, StringComparison.OrdinalIgnoreCase)) ||
+                    group.Any(i => i.Name.Contains(t, StringComparison.OrdinalIgnoreCase) || i.DisplayName.Contains(t, StringComparison.OrdinalIgnoreCase)) ||
                     group.Any(i => i.Tags != null && i.Tags.Any(tag => tag.Contains(t, StringComparison.OrdinalIgnoreCase))));
                 if (!allMatch) continue;
             }
@@ -251,9 +307,7 @@ public sealed class IconCatalogService
         {
             queryable = queryable.Where(i =>
                 (i.Categories != null && i.Categories.Contains(categoryId, StringComparer.OrdinalIgnoreCase)) ||
-                string.Equals(i.Category, categoryId, StringComparison.OrdinalIgnoreCase) ||
-                (categoryId.StartsWith("prefix:", StringComparison.Ordinal) &&
-                 (i.Categories != null && i.Categories.Any(c => c.StartsWith(categoryId[7..], StringComparison.OrdinalIgnoreCase)))));
+                string.Equals(i.Category, categoryId, StringComparison.OrdinalIgnoreCase));
         }
 
         if (!string.IsNullOrWhiteSpace(query))
@@ -261,8 +315,7 @@ public sealed class IconCatalogService
             var terms = query.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
             queryable = queryable.Where(i => terms.All(t =>
                 i.Name.Contains(t, StringComparison.OrdinalIgnoreCase) ||
-                (i.Tags != null && i.Tags.Any(tag => tag.Contains(t, StringComparison.OrdinalIgnoreCase))) ||
-                (i.Categories != null && i.Categories.Any(c => c.Contains(t, StringComparison.OrdinalIgnoreCase)))));
+                (i.Tags != null && i.Tags.Any(tag => tag.Contains(t, StringComparison.OrdinalIgnoreCase)))));
         }
 
         return queryable.Take(limit).ToList();

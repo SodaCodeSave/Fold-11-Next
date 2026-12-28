@@ -195,6 +195,12 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Click="ImportLocalIcon_Click" ToolTipService.ToolTip="导入本地 .ico / .png / .jpg 图片作为自定义图标（也可直接把图片文件拖入窗口）" Padding="10,8">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE91B;" FontSize="14" />
+                            <TextBlock Text="本地图标" FontSize="13" />
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="GridModeButton" Padding="10,8" Click="GridMode_Click" ToolTipService.ToolTip="网格视图">
                         <FontIcon Glyph="&#xE80A;" FontSize="15" />
                     </Button>
@@ -359,6 +365,22 @@
                                         </DataTemplate>
                                     </ListView.ItemTemplate>
                                 </ListView>
+                            </StackPanel>
+
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="文件夹配色染色（基于当前图标）" FontSize="13" FontWeight="SemiBold" />
+                                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Left">
+                                    <Button Padding="6" Tag="0" Click="HueSwatch_Click" ToolTipService.ToolTip="恢复原色"><Ellipse Width="18" Height="18" Fill="#E5B85C" /></Button>
+                                    <Button Padding="6" Tag="170" Click="HueSwatch_Click" ToolTipService.ToolTip="染成蓝色"><Ellipse Width="18" Height="18" Fill="#2B7DE9" /></Button>
+                                    <Button Padding="6" Tag="85" Click="HueSwatch_Click" ToolTipService.ToolTip="染成绿色"><Ellipse Width="18" Height="18" Fill="#2EA043" /></Button>
+                                    <Button Padding="6" Tag="135" Click="HueSwatch_Click" ToolTipService.ToolTip="染成青色"><Ellipse Width="18" Height="18" Fill="#14B8A6" /></Button>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Left">
+                                    <Button Padding="6" Tag="230" Click="HueSwatch_Click" ToolTipService.ToolTip="染成紫色"><Ellipse Width="18" Height="18" Fill="#8B5CF6" /></Button>
+                                    <Button Padding="6" Tag="285" Click="HueSwatch_Click" ToolTipService.ToolTip="染成粉色"><Ellipse Width="18" Height="18" Fill="#EC4899" /></Button>
+                                    <Button Padding="6" Tag="315" Click="HueSwatch_Click" ToolTipService.ToolTip="染成红色"><Ellipse Width="18" Height="18" Fill="#E5484D" /></Button>
+                                    <Button Padding="6" Tag="340" Click="HueSwatch_Click" ToolTipService.ToolTip="染成橙色"><Ellipse Width="18" Height="18" Fill="#F97316" /></Button>
+                                </StackPanel>
                             </StackPanel>
 
                             <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,4" />

@@ -62,11 +62,75 @@ public partial class App : Application
             });
         };
 
-        window.Activate();
-        if (window.Content is FrameworkElement root)
-            root.RequestedTheme = ParseTheme(settingsSvc.Settings.Theme);
+        string? cliMode = null, cliFolder = null;
+        var rawArgs = Environment.GetCommandLineArgs();
+        for (int i = 0; i < rawArgs.Length - 1; i++)
+        {
+            if (rawArgs[i] is "--match" or "--reset" or "--pick")
+            {
+                cliMode = rawArgs[i];
+                cliFolder = rawArgs[i + 1];
+                break;
+            }
+        }
 
+        if (window.Content is FrameworkElement rootTheme)
+            rootTheme.RequestedTheme = ParseTheme(settingsSvc.Settings.Theme);
+
+        if ((cliMode == "--match" || cliMode == "--reset") && !string.IsNullOrEmpty(cliFolder))
+        {
+            string mode = cliMode, folder = cliFolder;
+            _ = Task.Run(async () =>
+            {
+                string log;
+                try
+                {
+                    if (mode == "--match" && Directory.Exists(folder))
+                    {
+                        var matches = matcher.Match(new DirectoryInfo(folder).Name, folder, 1, deepSemantic: true);
+                        if (matches.Count > 0)
+                        {
+                            var icon = matches[0].Icon;
+                            string ico = cache.GetCachedIcoPath(icon) ?? await cache.EnsureIconAsync(icon);
+                            folderIcons.ApplyIcon(folder, ico);
+                            settingsSvc.Session.AppliedIcons[folder] = icon.Name;
+                            settingsSvc.SaveSession();
+                            log = $"OK {mode} {folder} -> {icon.Name}";
+                        }
+                        else log = $"NO_MATCH {folder}";
+                    }
+                    else if (mode == "--reset" && Directory.Exists(folder))
+                    {
+                        folderIcons.ClearIcon(folder);
+                        settingsSvc.Session.AppliedIcons.Remove(folder);
+                        settingsSvc.SaveSession();
+                        log = $"OK {mode} {folder}";
+                    }
+                    else log = $"SKIP missing folder {folder}";
+
+                    folderIcons.RefreshExplorerIcons();
+                }
+                catch (Exception ex) { log = $"ERR {mode} {folder}: {ex.Message}"; }
+
+                try { File.AppendAllText(Path.Combine(AppPaths.Root, "cli.log"), $"[{DateTime.Now:HH:mm:ss}] {log}\n"); } catch { }
+                window.DispatcherQueue.TryEnqueue(() => { window.Close(); Exit(); });
+            });
+            return;
+        }
+
+        window.Activate();
         MainVm.RestoreSession();
+        MainVm.InitializeWatcher();
+
+        if (cliMode == "--pick" && !string.IsNullOrEmpty(cliFolder))
+        {
+            string f = cliFolder;
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(600);
+                window.DispatcherQueue.TryEnqueue(() => MainVm.FocusFolderInWorkspace(f));
+            });
+        }
     }
 
     private static ElementTheme ParseTheme(string theme) => theme switch

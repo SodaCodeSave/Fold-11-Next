@@ -10,6 +10,7 @@ public static class AppPaths
     public static string BackupDir { get; } = Path.Combine(Root, "Backups");
     public static string CatalogCachePath { get; } = Path.Combine(Root, "community-catalog.json");
     public static string SettingsPath { get; } = Path.Combine(Root, "settings.json");
+    public static string CustomIconsManifestPath => Path.Combine(IconStoreDir, "custom-icons.json");
     public static string SessionPath { get; } = Path.Combine(Root, "session.json");
 
     public static string SeedCatalogPath => Path.Combine(AppContext.BaseDirectory, "Assets", "Metadata", "Folder11.json");

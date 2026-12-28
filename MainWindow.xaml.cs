@@ -127,4 +127,14 @@ public sealed partial class MainWindow : Window
         GlobalSearchBox.Focus(FocusState.Keyboard);
         args.Handled = true;
     }
+
+    private async void CtrlZ_Invoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
+    {
+        var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(RootGrid.XamlRoot);
+        if (focused is Microsoft.UI.Xaml.Controls.TextBox or Microsoft.UI.Xaml.Controls.PasswordBox
+            or Microsoft.UI.Xaml.Controls.NumberBox or Microsoft.UI.Xaml.Controls.AutoSuggestBox)
+            return;
+        args.Handled = true;
+        await ViewModel.UndoLastOperationAsync();
+    }
 }

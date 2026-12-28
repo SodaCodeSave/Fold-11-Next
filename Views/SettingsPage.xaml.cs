@@ -1,3 +1,4 @@
+using Fold11Next.Helpers;
 using Fold11Next.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -85,5 +86,37 @@ public sealed partial class SettingsPage : Page
         {
             ViewModel.ShowInfo("更新失败", ex.Message, InfoBarSeverity.Error);
         }
+    }
+
+    private async void AddWatchFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.WindowInstance!);
+        var paths = await Task.Run(() => FolderDialog.PickFolders(hwnd, "选择要自动监控的目录（可多选）"));
+        if (paths.Count > 0) ViewModel.AddWatchFolders(paths);
+    }
+
+    private void RemoveWatchFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (WatchListView.SelectedItem is string selected) ViewModel.RemoveWatchFolder(selected);
+    }
+
+    private async void ExportPreset_Click(object sender, RoutedEventArgs e)
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.WindowInstance!);
+        string defaultName = "Fold11Next图标方案_" + DateTime.Now.ToString("yyyyMMdd") + ".json";
+        var path = await Task.Run(() => FolderDialog.SaveJsonFile(hwnd, defaultName));
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            try { ViewModel.ExportPresetToFile(path); }
+            catch (Exception ex) { ViewModel.ShowInfo("导出失败", ex.Message, InfoBarSeverity.Error); }
+        }
+    }
+
+    private async void ImportPreset_Click(object sender, RoutedEventArgs e)
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.WindowInstance!);
+        var files = await Task.Run(() => FolderDialog.PickFiles(hwnd, "选择要导入的图标方案 JSON 文件"));
+        var json = files.FirstOrDefault(f => f.EndsWith(".json", StringComparison.OrdinalIgnoreCase));
+        if (json != null) await ViewModel.ImportPresetFromFileAsync(json);
     }
 }

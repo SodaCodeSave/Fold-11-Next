@@ -8,7 +8,7 @@ public partial class IconGroupViewModel : ObservableObject
 {
     public List<IconEntry> Variants { get; }
     public IconEntry MainIcon => Variants[0];
-    public string Name => MainIcon.Name;
+    public string Name => MainIcon.DisplayName;
     public string TagSummary => MainIcon.TagsSummary;
     public int VariantCount => Variants.Count;
     public bool HasVariants => Variants.Count > 1;

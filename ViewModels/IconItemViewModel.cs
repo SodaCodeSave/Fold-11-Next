@@ -7,7 +7,7 @@ namespace Fold11Next.ViewModels;
 public partial class IconItemViewModel : ObservableObject
 {
     public IconEntry Entry { get; }
-    public string Name => Entry.Name;
+    public string Name => Entry.DisplayName;
     public string TagSummary => Entry.TagsSummary;
     public string MatchHint { get; set; } = string.Empty;
     public string ScoreText { get; set; } = string.Empty;
