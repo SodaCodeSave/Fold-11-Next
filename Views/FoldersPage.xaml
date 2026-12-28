@@ -1,0 +1,410 @@
+<Page
+    x:Class="Fold11Next.Views.FoldersPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:models="using:Fold11Next.Models"
+    xmlns:vm="using:Fold11Next.ViewModels"
+    xmlns:local="using:Fold11Next.Views">
+
+    <Page.Resources>
+        <local:FolderTemplateSelector x:Key="FolderTemplateSelector" />
+
+        <DataTemplate x:Key="FolderGridTemplate" x:DataType="models:FolderItemViewModel">
+            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1" CornerRadius="8"
+                    Width="208" Height="162" Padding="12"
+                    ToolTipService.ToolTip="{x:Bind CardToolTip, Mode=OneWay}">
+                <Border.ContextFlyout>
+                    <MenuFlyout>
+                        <MenuFlyoutItem Text="一键按名称匹配" Click="ContextMatch_Click" Tag="{x:Bind}">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72C;" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Text="AI 智能选图标" Click="ContextAi_Click" Tag="{x:Bind}">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE896;" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="切换下一个图标变体" Click="ContextCycleVariant_Click" Tag="{x:Bind}">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE768;" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Text="在资源管理器中打开" Click="ContextOpenExplorer_Click" Tag="{x:Bind}">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8E5;" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Text="恢复默认图标" Click="ContextReset_Click" Tag="{x:Bind}">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE777;" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Text="从列表中移除" Click="ContextRemove_Click" Tag="{x:Bind}">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                    </MenuFlyout>
+                </Border.ContextFlyout>
+                <Grid RowDefinitions="*,Auto,Auto,Auto">
+                    <Grid Grid.Row="0" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Image Source="{x:Bind IconPreview, Mode=OneWay}" Width="72" Height="72" Stretch="Uniform" />
+                        <ProgressRing IsActive="{x:Bind IsBusy, Mode=OneWay}" Width="30" Height="30"
+                                      HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,40,8" />
+                    </Grid>
+                    <TextBlock Grid.Row="1" Text="{x:Bind Name}" FontWeight="SemiBold" FontSize="14"
+                               HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,8,0,2" />
+                    <TextBlock Grid.Row="2" Text="{x:Bind StatusText}" FontSize="11" Opacity="0.72"
+                               HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Row="3" Text="{x:Bind LevelBadge}" FontSize="10" Opacity="0.5"
+                               HorizontalAlignment="Center" Margin="0,2,0,0" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate x:Key="FolderListTemplate" x:DataType="models:FolderItemViewModel">
+            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1" CornerRadius="8"
+                    Padding="12,8" Margin="0,2"
+                    HorizontalAlignment="Stretch"
+                    ToolTipService.ToolTip="{x:Bind CardToolTip, Mode=OneWay}">
+                <Border.ContextFlyout>
+                    <MenuFlyout>
+                        <MenuFlyoutItem Text="一键按名称匹配" Click="ContextMatch_Click" Tag="{x:Bind}" />
+                        <MenuFlyoutItem Text="AI 智能选图标" Click="ContextAi_Click" Tag="{x:Bind}" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="切换下一个图标变体" Click="ContextCycleVariant_Click" Tag="{x:Bind}" />
+                        <MenuFlyoutItem Text="在资源管理器中打开" Click="ContextOpenExplorer_Click" Tag="{x:Bind}" />
+                        <MenuFlyoutItem Text="恢复默认图标" Click="ContextReset_Click" Tag="{x:Bind}" />
+                        <MenuFlyoutItem Text="从列表中移除" Click="ContextRemove_Click" Tag="{x:Bind}" />
+                    </MenuFlyout>
+                </Border.ContextFlyout>
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
+                    <Image Grid.Column="0" Source="{x:Bind IconPreview, Mode=OneWay}" Width="38" Height="38" Stretch="Uniform" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{x:Bind Path}" FontSize="11" Opacity="0.58" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Border Grid.Column="2" VerticalAlignment="Center" Padding="8,3" CornerRadius="4"
+                            Background="{ThemeResource ControlFillColorSecondaryBrush}">
+                        <TextBlock Text="{x:Bind StatusText}" FontSize="11" TextTrimming="CharacterEllipsis" MaxWidth="220" />
+                    </Border>
+                    <TextBlock Grid.Column="3" Text="{x:Bind LevelBadge}" FontSize="11" Opacity="0.6" VerticalAlignment="Center" MinWidth="64" TextAlignment="Right" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <ItemsPanelTemplate x:Key="GridItemsPanel">
+            <ItemsWrapGrid Orientation="Horizontal" ItemWidth="220" ItemHeight="174" HorizontalAlignment="Center" />
+        </ItemsPanelTemplate>
+
+        <ItemsPanelTemplate x:Key="ListItemsPanel">
+            <ItemsStackPanel />
+        </ItemsPanelTemplate>
+
+        <DataTemplate x:Key="RecommendTemplate" x:DataType="vm:IconItemViewModel">
+            <StackPanel Width="96" Padding="4" Spacing="3" ToolTipService.ToolTip="{x:Bind MatchHint}">
+                <Grid Width="60" Height="60" HorizontalAlignment="Center">
+                    <FontIcon Glyph="&#xE8B7;" FontSize="44" Opacity="0.15" />
+                    <Image Source="{x:Bind Thumbnail, Mode=OneWay}" Stretch="Uniform" />
+                </Grid>
+                <TextBlock Text="{x:Bind Name}" FontSize="10" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                <TextBlock Text="{x:Bind ScoreText}" FontSize="9" Opacity="0.55" TextAlignment="Center" />
+            </StackPanel>
+        </DataTemplate>
+
+        <DataTemplate x:Key="MiniGroupTemplate" x:DataType="vm:IconGroupViewModel">
+            <Border Width="78" Height="86" Padding="4,6,4,4" CornerRadius="6"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderThickness="1"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    ToolTipService.ToolTip="{x:Bind TagSummary}">
+                <StackPanel Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Grid Width="48" Height="46" HorizontalAlignment="Center">
+                        <Border Width="38" Height="38" Margin="8,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                CornerRadius="6" Background="{ThemeResource ControlFillColorTertiaryBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                                Visibility="{x:Bind HasVariants, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                            <Image Source="{x:Bind BackThumb1, Mode=OneWay}" Stretch="Uniform" Margin="2" />
+                        </Border>
+                        <Image Source="{x:Bind Thumbnail, Mode=OneWay}" Width="42" Height="42" Stretch="Uniform" Margin="-4,0,0,0" />
+                        <TextBlock Text="{x:Bind CountBadge}" FontSize="9" FontWeight="Bold" Foreground="{ThemeResource AccentFillColorDefaultBrush}"
+                                   HorizontalAlignment="Right" VerticalAlignment="Top"
+                                   Visibility="{x:Bind HasVariants, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                    </Grid>
+                    <TextBlock Text="{x:Bind Name}" FontSize="9" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" Width="68" />
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
+        <Style x:Key="FolderItemContainerStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="4" />
+        </Style>
+    </Page.Resources>
+
+    <Grid x:Name="PageRoot"
+          Background="Transparent"
+          AllowDrop="True"
+          DragOver="PageRoot_DragOver"
+          DragLeave="PageRoot_DragLeave"
+          Drop="PageRoot_Drop"
+          Padding="24,20,24,12"
+          RowDefinitions="Auto,*,Auto">
+
+        <StackPanel Grid.Row="0" Spacing="12" Margin="0,0,0,14">
+            <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+                <TextBlock Text="文件夹" FontSize="28" FontWeight="SemiBold" />
+                <TextBlock Text="{x:Bind ViewModel.SummaryText, Mode=OneWay}" FontSize="13" Opacity="0.65" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+            </StackPanel>
+
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button AutomationProperties.Name="一键自动匹配" Style="{StaticResource AccentButtonStyle}" Click="BatchAutoMatch_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                            <TextBlock Text="一键自动匹配" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button AutomationProperties.Name="AI 智能选图标" Visibility="{x:Bind ViewModel.IsAiConfigured, Mode=OneWay, Converter={StaticResource BoolToVis}}" Click="AiSmartMatch_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE896;" FontSize="14" />
+                            <TextBlock Text="AI 智能选图标" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button AutomationProperties.Name="清空恢复默认" Click="ResetAll_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE777;" FontSize="14" />
+                            <TextBlock Text="清空恢复默认" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button AutomationProperties.Name="清空列表" Click="ClearList_Click" ToolTipService.ToolTip="仅从列表中移除所有文件夹，不修改它们已经设置的图标">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                            <TextBlock Text="清空列表" />
+                        </StackPanel>
+                    </Button>
+
+                    <Border Width="1" Height="28" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" VerticalAlignment="Center" />
+
+                    <TextBlock Text="子文件夹递归" VerticalAlignment="Center" FontSize="13" Opacity="0.85" />
+                    <NumberBox x:Name="DepthNumberBox"
+                               Width="102" Minimum="0" Maximum="20"
+                               SpinButtonPlacementMode="Inline"
+                               ValueChanged="DepthNumberBox_ValueChanged"
+                               ToolTipService.ToolTip="自动为子文件夹换图标的层数：0 = 仅当前文件夹，1 = 包含第 1 层子文件夹，2 = 递归到第 2 层，以此类推。修改后自动应用到已导入的主文件夹。" />
+                    <TextBlock Text="层 (0=不递归)" FontSize="11" Opacity="0.58" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button x:Name="GridModeButton" Padding="10,8" Click="GridMode_Click" ToolTipService.ToolTip="网格视图">
+                        <FontIcon Glyph="&#xE80A;" FontSize="15" />
+                    </Button>
+                    <Button x:Name="ListModeButton" Padding="10,8" Click="ListMode_Click" ToolTipService.ToolTip="列表视图">
+                        <FontIcon Glyph="&#xE8FD;" FontSize="15" />
+                    </Button>
+
+                    <Button AutomationProperties.Name="添加文件夹" Click="AddFolder_Click" Padding="14,8" Margin="8,0,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE710;" FontSize="13" />
+                            <TextBlock Text="添加文件夹" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <InfoBar IsOpen="{x:Bind ViewModel.IsInfoBarOpen, Mode=TwoWay}"
+                     Title="{x:Bind ViewModel.InfoBarTitle, Mode=OneWay}"
+                     Message="{x:Bind ViewModel.InfoBarMessage, Mode=OneWay}"
+                     Severity="{x:Bind ViewModel.InfoBarSeverity, Mode=OneWay}"
+                     IsClosable="True" />
+
+            <StackPanel Visibility="{x:Bind ViewModel.IsProgressVisible, Mode=OneWay, Converter={StaticResource BoolToVis}}" Spacing="4">
+                <ProgressBar Value="{x:Bind ViewModel.ProgressValue, Mode=OneWay}" Maximum="{x:Bind ViewModel.ProgressMaximum, Mode=OneWay}" />
+                <TextBlock Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}" FontSize="11" Opacity="0.7" />
+            </StackPanel>
+        </StackPanel>
+
+        <Grid Grid.Row="1" ColumnDefinitions="*,340" ColumnSpacing="20">
+            <Grid Grid.Column="0">
+                <ListView x:Name="FolderListView"
+                          ItemsSource="{x:Bind ViewModel.FolderItems}"
+                          SelectionMode="Extended"
+                          SelectionChanged="FolderListView_SelectionChanged"
+                          ItemContainerStyle="{StaticResource FolderItemContainerStyle}"
+                          HorizontalContentAlignment="Stretch"
+                          Padding="4"
+                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListView.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <ItemsWrapGrid Orientation="Horizontal" ItemWidth="220" ItemHeight="174" HorizontalAlignment="Center" />
+                        </ItemsPanelTemplate>
+                    </ListView.ItemsPanel>
+                </ListView>
+
+                <Border x:Name="EmptyDropZone"
+                        Visibility="{x:Bind ViewModel.HasFolders, Mode=OneWay, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"
+                        CornerRadius="8"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        Padding="40">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="420">
+                        <FontIcon Glyph="&#xE8B7;" FontSize="56" Opacity="0.35" HorizontalAlignment="Center" Margin="0,0,0,8" />
+                        <TextBlock Text="将文件夹拖放到此处" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        <TextBlock Text="或单击下方按钮进行浏览" FontSize="13" Opacity="0.65" HorizontalAlignment="Center" />
+                        <TextBlock Text="可以一次添加多个文件夹；导入后自动按名称匹配并更换图标" FontSize="12" Opacity="0.5" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+                        <Button Content="添加文件夹" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Center" Margin="0,12,0,0" Click="AddFolder_Click" />
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="DropOverlay"
+                        Visibility="Collapsed"
+                        CornerRadius="10"
+                        BorderThickness="2"
+                        BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
+                        Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}"
+                        Padding="40" IsHitTestVisible="False">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+                        <FontIcon Glyph="&#xE896;" FontSize="48" HorizontalAlignment="Center" Foreground="{ThemeResource AccentFillColorDefaultBrush}" />
+                        <TextBlock Text="松开鼠标，导入文件夹并自动匹配图标" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <Border Grid.Column="1"
+                    CornerRadius="10"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    Padding="18">
+                <Grid>
+                    <StackPanel Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" Margin="20">
+                        <FontIcon Glyph="&#xE91B;" FontSize="52" Opacity="0.4" HorizontalAlignment="Center" />
+                        <TextBlock Text="未选择文件夹" FontSize="19" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        <TextBlock Text="选择文件夹以编辑其图标" FontSize="13" Opacity="0.6" HorizontalAlignment="Center" />
+                    </StackPanel>
+
+                    <ScrollViewer Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="14">
+                            <StackPanel HorizontalAlignment="Center" Spacing="8" Margin="0,6,0,0">
+                                <Image Source="{x:Bind ViewModel.SelectedPreview, Mode=OneWay}" Width="104" Height="104" Stretch="Uniform" />
+                                <TextBlock Text="{x:Bind ViewModel.SelectionTitle, Mode=OneWay}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center" />
+                                <TextBlock Text="{x:Bind ViewModel.SelectionPath, Mode=OneWay}" FontSize="11" Opacity="0.6" TextWrapping="Wrap" TextAlignment="Center" IsTextSelectionEnabled="True" />
+                                <TextBlock Text="{x:Bind ViewModel.SelectionDetail, Mode=OneWay}" FontSize="12" Opacity="0.8" TextWrapping="Wrap" TextAlignment="Center" />
+                            </StackPanel>
+
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                <Button Grid.Column="0" Click="SelectionAi_Click" Visibility="{x:Bind ViewModel.IsAiConfigured, Mode=OneWay, Converter={StaticResource BoolToVis}}" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                                        <FontIcon Glyph="&#xE896;" FontSize="13" />
+                                        <TextBlock Text="AI 选图标" FontSize="12" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Grid.Column="1" Click="ResetSelected_Click" HorizontalAlignment="Stretch" Content="恢复默认" FontSize="12" />
+                            </Grid>
+
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                <Button Grid.Column="0" Click="OpenSelectedExplorer_Click" HorizontalAlignment="Stretch" Content="打开位置" FontSize="12" />
+                                <Button Grid.Column="1" Click="BrowseLibrary_Click" HorizontalAlignment="Stretch" Content="浏览图标库" FontSize="12" />
+                            </Grid>
+
+                            <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,4" />
+
+                            <StackPanel Visibility="{x:Bind ViewModel.HasIconVariants, Mode=OneWay, Converter={StaticResource BoolToVis}}" Spacing="8">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="图标变体（点击切换）" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                        <Button Padding="8,4" Click="PrevVariant_Click" ToolTipService.ToolTip="上一个变体">
+                                            <FontIcon Glyph="&#xE76B;" FontSize="12" />
+                                        </Button>
+                                        <Button Padding="8,4" Click="NextVariant_Click" ToolTipService.ToolTip="下一个变体">
+                                            <FontIcon Glyph="&#xE76C;" FontSize="12" />
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="{x:Bind ViewModel.VariantCountText, Mode=OneWay}" FontSize="11" Opacity="0.62" TextWrapping="Wrap" />
+                                <ListView x:Name="VariantStripList"
+                                          ItemsSource="{x:Bind ViewModel.CurrentIconVariants}"
+                                          Height="84"
+                                          SelectionMode="None"
+                                          IsItemClickEnabled="True"
+                                          ItemClick="VariantList_ItemClick"
+                                          ScrollViewer.HorizontalScrollMode="Enabled"
+                                          ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                          ScrollViewer.VerticalScrollMode="Disabled">
+                                    <ListView.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <ItemsStackPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ListView.ItemsPanel>
+                                    <ListView.ItemContainerStyle>
+                                        <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                            <Setter Property="Padding" Value="0" />
+                                            <Setter Property="Margin" Value="3,0" />
+                                            <Setter Property="MinHeight" Value="0" />
+                                        </Style>
+                                    </ListView.ItemContainerStyle>
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:IconItemViewModel">
+                                            <Border Width="60" Height="70" Padding="4" CornerRadius="6"
+                                                    Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                                                    BorderThickness="2"
+                                                    BorderBrush="{x:Bind IsCurrentVariant, Mode=OneWay, Converter={StaticResource BoolToAccentBrush}}"
+                                                    ToolTipService.ToolTip="{x:Bind Name}">
+                                                <StackPanel Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                    <Image Source="{x:Bind Thumbnail, Mode=OneWay}" Width="42" Height="42" Stretch="Uniform" />
+                                                    <TextBlock Text="{x:Bind Name}" FontSize="8" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" Width="48" />
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                            </StackPanel>
+
+                            <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,4" />
+
+                            <TextBlock Text="推荐图标（点击立即应用）" FontSize="14" FontWeight="SemiBold" />
+                            <GridView x:Name="RecommendGridView"
+                                      ItemsSource="{x:Bind ViewModel.RecommendedIcons}"
+                                      ItemTemplate="{StaticResource RecommendTemplate}"
+                                      SelectionMode="None"
+                                      IsItemClickEnabled="True"
+                                      ItemClick="RecommendGridView_ItemClick"
+                                      MinHeight="250" MaxHeight="420">
+                                <GridView.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <ItemsWrapGrid Orientation="Horizontal" ItemWidth="100" ItemHeight="110" HorizontalAlignment="Left" />
+                                    </ItemsPanelTemplate>
+                                </GridView.ItemsPanel>
+                            </GridView>
+
+                            <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,4" />
+                            <TextBlock Text="小图标库搜索" FontSize="14" FontWeight="SemiBold" />
+                            <TextBox x:Name="MiniSearchBox" PlaceholderText="输入名称或标签，回车或实时搜索…" TextChanged="MiniSearchBox_TextChanged" />
+                            <GridView x:Name="MiniLibraryGridView"
+                                      ItemsSource="{x:Bind ViewModel.MiniLibraryGroups}"
+                                      ItemTemplate="{StaticResource MiniGroupTemplate}"
+                                      SelectionMode="None"
+                                      IsItemClickEnabled="True"
+                                      ItemClick="MiniLibraryGrid_ItemClick"
+                                      MinHeight="170" MaxHeight="360">
+                                <GridView.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <ItemsWrapGrid Orientation="Horizontal" ItemWidth="82" ItemHeight="90" HorizontalAlignment="Left" />
+                                    </ItemsPanelTemplate>
+                                </GridView.ItemsPanel>
+                                <GridView.ItemContainerStyle>
+                                    <Style TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
+                                        <Setter Property="Padding" Value="0" />
+                                        <Setter Property="Margin" Value="2" />
+                                        <Setter Property="MinHeight" Value="0" />
+                                    </Style>
+                                </GridView.ItemContainerStyle>
+                            </GridView>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</Page>

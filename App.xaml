@@ -1,0 +1,48 @@
+<Application
+    x:Class="Fold11Next.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:Fold11Next.Helpers">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <helpers:BoolToVisibilityConverter x:Key="BoolToVis" />
+            <helpers:InverseBoolConverter x:Key="InverseBool" />
+            <helpers:BoolToAccentBrushConverter x:Key="BoolToAccentBrush" />
+
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#7A552B" />
+                    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#8F6838" />
+                    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#A47B49" />
+                    <SolidColorBrush x:Key="AccentButtonBackground" Color="#7A552B" />
+                    <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#8F6838" />
+                    <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#654620" />
+                    <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#6D4B24" />
+                    <SolidColorBrush x:Key="AccentAAFillColorDefaultBrush" Color="#7A552B" />
+                    <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#7A552B" />
+                    <SolidColorBrush x:Key="FocusVisualPrimaryBrush" Color="#7A552B" />
+                    <SolidColorBrush x:Key="FocusVisualSecondaryBrush" Color="#4D7A552B" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#C4955A" />
+                    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#B3884E" />
+                    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#9D7742" />
+                    <SolidColorBrush x:Key="AccentButtonBackground" Color="#C4955A" />
+                    <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#D3A86C" />
+                    <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#AE834B" />
+                    <SolidColorBrush x:Key="AccentButtonForeground" Color="#1F1A14" />
+                    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#DDB07B" />
+                    <SolidColorBrush x:Key="AccentAAFillColorDefaultBrush" Color="#C4955A" />
+                    <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#C4955A" />
+                    <SolidColorBrush x:Key="FocusVisualPrimaryBrush" Color="#E5C08F" />
+                    <SolidColorBrush x:Key="FocusVisualSecondaryBrush" Color="#66C4955A" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>
