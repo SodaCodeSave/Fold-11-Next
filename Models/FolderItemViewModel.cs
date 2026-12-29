@@ -13,7 +13,9 @@ public partial class FolderItemViewModel : ObservableObject
             StatusText = string.IsNullOrEmpty(AppliedIconName)
                 ? I18nService.Text("FolderStatusPending")
                 : I18nService.Text("StatusAppliedIconName", AppliedIconName);
-        OnPropertyChanged(string.Empty);
+        OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(CardToolTip));
+        OnPropertyChanged(nameof(LevelBadge));
     }
 
     public string Path { get; init; } = string.Empty;

@@ -71,7 +71,7 @@
         </StackPanel>
 
         <Grid Grid.Row="1">
-            <GridView x:Name="LibraryGridView" ItemsSource="{x:Bind ViewModel.LibraryGroups, Mode=OneWay}" ItemTemplate="{StaticResource LibraryGroupTemplate}" SelectionMode="None" IsItemClickEnabled="True" ItemClick="LibraryGridView_ItemClick" Padding="0,0,4,4">
+            <GridView x:Name="LibraryGridView" ItemsSource="{x:Bind ViewModel.LibraryGroups, Mode=OneWay}" ItemTemplate="{StaticResource LibraryGroupTemplate}" SelectionMode="None" IsItemClickEnabled="True" ItemClick="LibraryGridView_ItemClick" ContainerContentChanging="LibraryGridView_ContainerContentChanging" Padding="0,0,4,4">
                 <GridView.ItemsPanel>
                     <ItemsPanelTemplate><ItemsWrapGrid Orientation="Horizontal" ItemWidth="166" ItemHeight="166" HorizontalAlignment="Left" /></ItemsPanelTemplate>
                 </GridView.ItemsPanel>

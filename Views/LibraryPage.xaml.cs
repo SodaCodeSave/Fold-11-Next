@@ -99,6 +99,13 @@ public sealed partial class LibraryPage : Page
         }
     }
 
+    private void LibraryGridView_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (args.InRecycleQueue) return;
+        if (args.Item is IconGroupViewModel group)
+            ViewModel.RequestGroupThumbnails(group);
+    }
+
     private async void LibraryGridView_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not IconGroupViewModel group) return;

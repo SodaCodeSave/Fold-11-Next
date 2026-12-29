@@ -8,7 +8,7 @@ namespace Fold11Next.ViewModels;
 public partial class IconGroupViewModel : ObservableObject
 {
     public I18nService I18n => I18nService.Instance;
-    public void RefreshLocalization() => OnPropertyChanged(string.Empty);
+    public void RefreshLocalization() => OnPropertyChanged(nameof(CacheStatusText));
 
     public List<IconEntry> Variants { get; }
     public IconEntry MainIcon => Variants[0];
@@ -24,6 +24,8 @@ public partial class IconGroupViewModel : ObservableObject
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CacheStatusText))] private bool _isCached;
 
     public string CacheStatusText => I18nService.Text(IsCached ? "CacheStatusCached" : "CacheStatusOnDemand");
+
+    public bool ThumbnailsRequested { get; set; }
 
     public IconGroupViewModel(List<IconEntry> variants, bool isCached)
     {

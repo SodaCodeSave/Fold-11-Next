@@ -259,6 +259,22 @@ public sealed class FolderIconService
         return iconFile != null && File.Exists(iconFile) ? iconFile : null;
     }
 
+    private int _explorerRefreshPending;
+
+    /// <summary>
+    /// 合并短时间内的多次图标刷新请求，避免重复启动 ie4uinit。
+    /// </summary>
+    public void ScheduleExplorerRefresh()
+    {
+        if (Interlocked.Exchange(ref _explorerRefreshPending, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(400);
+            Interlocked.Exchange(ref _explorerRefreshPending, 0);
+            RefreshExplorerIcons();
+        });
+    }
+
     public void RefreshExplorerIcons()
     {
         try

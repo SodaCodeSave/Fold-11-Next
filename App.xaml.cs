@@ -138,7 +138,7 @@ public partial class App : Application
         }
 
         window.Activate();
-        MainVm.RestoreSession();
+        MainVm.RunInBackground(MainVm.RestoreSessionAsync());
         MainVm.InitializeWatcher();
 
         if (cliMode == "--pick" && !string.IsNullOrEmpty(cliFolder))

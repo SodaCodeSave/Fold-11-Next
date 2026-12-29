@@ -398,9 +398,19 @@ public sealed class IconCacheService
 
     public Task<byte[]> GetFolderShellIconBytesAsync(string folderPath)
     {
-        string cacheKey = folderPath + "|" + (Directory.Exists(folderPath) ? Directory.GetLastWriteTimeUtc(folderPath).Ticks : 0);
-        if (TryGetShellThumb(cacheKey, out var cached)) return Task.FromResult(cached);
-
-        return Task.Run(() => GetFolderShellIconBytesSync(folderPath));
+        return Task.Run(async () =>
+        {
+            await _shellIconGate.WaitAsync();
+            try
+            {
+                return GetFolderShellIconBytesSync(folderPath);
+            }
+            finally
+            {
+                _shellIconGate.Release();
+            }
+        });
     }
+
+    private readonly SemaphoreSlim _shellIconGate = new(4, 4);
 }

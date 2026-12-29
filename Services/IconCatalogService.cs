@@ -291,6 +291,11 @@ public sealed class IconCatalogService
     {
         var results = new List<List<IconEntry>>();
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var terms = string.IsNullOrWhiteSpace(query)
+            ? Array.Empty<string>()
+            : query.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        bool hasCategory = !string.IsNullOrWhiteSpace(categoryId);
+        bool hasQuery = terms.Length > 0;
 
         foreach (var icon in _icons)
         {
@@ -301,20 +306,33 @@ public sealed class IconCatalogService
             var group = GetVariantsFor(icon.Name);
             if (group.Count == 0) group = new List<IconEntry> { icon };
 
-            if (!string.IsNullOrWhiteSpace(categoryId))
-            {
-                bool inCat = group.Any(i =>
-                    (i.Categories != null && i.Categories.Contains(categoryId, StringComparer.OrdinalIgnoreCase)) ||
-                    string.Equals(i.Category, categoryId, StringComparison.OrdinalIgnoreCase));
-                if (!inCat) continue;
-            }
+            if (hasCategory && !group.Any(i =>
+                (i.Categories != null && i.Categories.Contains(categoryId!, StringComparer.OrdinalIgnoreCase)) ||
+                string.Equals(i.Category, categoryId, StringComparison.OrdinalIgnoreCase)))
+                continue;
 
-            if (!string.IsNullOrWhiteSpace(query))
+            if (hasQuery)
             {
-                var terms = query.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                bool allMatch = terms.All(t =>
-                    group.Any(i => i.Name.Contains(t, StringComparison.OrdinalIgnoreCase) || i.DisplayName.Contains(t, StringComparison.OrdinalIgnoreCase)) ||
-                    group.Any(i => i.Tags != null && i.Tags.Any(tag => tag.Contains(t, StringComparison.OrdinalIgnoreCase))));
+                bool allMatch = true;
+                foreach (var t in terms)
+                {
+                    bool termMatch = false;
+                    foreach (var i in group)
+                    {
+                        if (i.Name.Contains(t, StringComparison.OrdinalIgnoreCase)
+                            || i.DisplayName.Contains(t, StringComparison.OrdinalIgnoreCase)
+                            || (i.Tags != null && i.Tags.Any(tag => tag.Contains(t, StringComparison.OrdinalIgnoreCase))))
+                        {
+                            termMatch = true;
+                            break;
+                        }
+                    }
+                    if (!termMatch)
+                    {
+                        allMatch = false;
+                        break;
+                    }
+                }
                 if (!allMatch) continue;
             }
 

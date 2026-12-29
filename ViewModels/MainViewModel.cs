@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Fold11Next.Collections;
 using Fold11Next.Helpers;
 using Fold11Next.Models;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -16,7 +17,7 @@ public partial class MainViewModel : ObservableObject
 
     private readonly DispatcherQueue _dispatcher;
     private readonly SemaphoreSlim _operationGate = new(1, 1);
-    private CancellationTokenSource _libraryCts = new();
+    private int _libraryRefreshVersion;
     private CancellationTokenSource? _prefetchCts;
     private List<string> _allRootPaths = new();
     private HashSet<string> _importedPaths = new(StringComparer.OrdinalIgnoreCase);
@@ -39,11 +40,11 @@ public partial class MainViewModel : ObservableObject
     private readonly Stack<UndoBatch> _undoStack = new();
     private const int MaxUndoDepth = 25;
 
-    public ObservableCollection<FolderItemViewModel> FolderItems { get; } = new();
+    public BulkObservableCollection<FolderItemViewModel> FolderItems { get; } = new();
     public ObservableCollection<FolderItemViewModel> SelectedFolders { get; } = new();
     public ObservableCollection<IconItemViewModel> RecommendedIcons { get; } = new();
     public ObservableCollection<IconItemViewModel> LibraryItems { get; } = new();
-    public ObservableCollection<IconGroupViewModel> LibraryGroups { get; } = new();
+    public BulkObservableCollection<IconGroupViewModel> LibraryGroups { get; } = new();
     public ObservableCollection<IconItemViewModel> CurrentIconVariants { get; } = new();
     public ObservableCollection<CategoryInfo> CategoryOptions { get; } = new();
 
@@ -60,7 +61,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _miniLibrarySearchText = string.Empty;
 
     public bool IsAiConfigured => Ai.IsLlmConfigured;
-    public ObservableCollection<IconGroupViewModel> MiniLibraryGroups { get; } = new();
+    public BulkObservableCollection<IconGroupViewModel> MiniLibraryGroups { get; } = new();
     public ObservableCollection<string> WatchFolderList { get; } = new();
 
     [ObservableProperty] private bool _isContextMenuEnabled;
@@ -139,15 +140,26 @@ public partial class MainViewModel : ObservableObject
         UpdateAiHint();
     }
 
-    public void RestoreSession()
+    public async Task RestoreSessionAsync()
     {
         var roots = SettingsSvc.Session.RootFolders.Where(Directory.Exists).ToList();
         _allRootPaths = roots;
-        foreach (var r in roots)
-            AddItemsForRoot(r, includeSubfolders: true);
+        int depth = RecursionDepth;
+        bool skipHidden = SkipHiddenSystem;
+        var enumeration = await Task.Run(() => roots
+            .Select(r => (Root: r, Subfolders: depth > 0 ? EnumerateSubfolders(r, depth, skipHidden) : new List<string>()))
+            .ToList());
 
-        foreach (var item in FolderItems)
-            RefreshFolderCurrentPreview(item);
+        foreach (var (root, subs) in enumeration)
+            InsertItemsForRoot(root, subs, onlyNew: false);
+
+        var pending = FolderItems.Select(i => (Item: i, i.Path)).ToList();
+        var customIcons = await Task.Run(() => pending
+            .Select(p => (p.Item, CustomIco: FolderIcons.ReadCustomIconPath(p.Path)))
+            .ToList());
+
+        foreach (var (item, customIco) in customIcons)
+            RefreshFolderCurrentPreview(item, customIco);
         UpdateSummary();
     }
 
@@ -287,12 +299,24 @@ public partial class MainViewModel : ObservableObject
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var newItems = new List<FolderItemViewModel>();
-        foreach (var path in valid)
+        var toImport = valid.Where(p => !_allRootPaths.Contains(p, StringComparer.OrdinalIgnoreCase)).ToList();
+        if (toImport.Count == 0)
         {
-            if (_allRootPaths.Contains(path, StringComparer.OrdinalIgnoreCase)) continue;
-            _allRootPaths.Add(path);
-            newItems.AddRange(AddItemsForRoot(path, includeSubfolders: true, onlyNew: true));
+            if (valid.Count > 0) ShowInfo(L("CommonHint"), L("InfoAlreadyInListTitle"), InfoBarSeverity.Informational);
+            return;
+        }
+
+        int depth = RecursionDepth;
+        bool skipHidden = SkipHiddenSystem;
+        var enumeration = await Task.Run(() => toImport
+            .Select(p => (Root: p, Subfolders: depth > 0 ? EnumerateSubfolders(p, depth, skipHidden) : new List<string>()))
+            .ToList());
+
+        var newItems = new List<FolderItemViewModel>();
+        foreach (var (root, subs) in enumeration)
+        {
+            _allRootPaths.Add(root);
+            newItems.AddRange(InsertItemsForRoot(root, subs, onlyNew: true));
         }
 
         SettingsSvc.Session.RootFolders = _allRootPaths.ToList();
@@ -301,7 +325,7 @@ public partial class MainViewModel : ObservableObject
 
         if (newItems.Count == 0)
         {
-            if (valid.Count > 0) ShowInfo(L("CommonHint"), L("InfoAlreadyInListTitle"), InfoBarSeverity.Informational);
+            ShowInfo(L("CommonHint"), L("InfoAlreadyInListTitle"), InfoBarSeverity.Informational);
             return;
         }
 
@@ -318,15 +342,16 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    private List<FolderItemViewModel> AddItemsForRoot(string rootPath, bool includeSubfolders, bool onlyNew = false)
+    private List<FolderItemViewModel> InsertItemsForRoot(string rootPath, IReadOnlyList<string> subfolders, bool onlyNew)
     {
         var created = new List<FolderItemViewModel>();
         string rootName = new DirectoryInfo(rootPath).Name;
         if (string.IsNullOrEmpty(rootName)) rootName = rootPath;
 
+        FolderItemViewModel? rootItem = null;
         if (!onlyNew || !_importedPaths.Contains(rootPath))
         {
-            var rootItem = new FolderItemViewModel
+            rootItem = new FolderItemViewModel
             {
                 Path = rootPath,
                 Name = rootName,
@@ -334,47 +359,52 @@ public partial class MainViewModel : ObservableObject
                 Level = 0,
                 RootDisplayName = rootName
             };
-            FolderItems.Add(rootItem);
             _importedPaths.Add(rootPath);
             created.Add(rootItem);
         }
 
-        if (includeSubfolders && RecursionDepth > 0)
+        var subItems = new List<FolderItemViewModel>();
+        foreach (var sub in subfolders)
         {
-            foreach (var sub in EnumerateSubfolders(rootPath, RecursionDepth))
+            if (_importedPaths.Contains(sub)) continue;
+            var parts = Path.GetRelativePath(rootPath, sub).Split(Path.DirectorySeparatorChar);
+            var item = new FolderItemViewModel
             {
-                if (_importedPaths.Contains(sub)) continue;
-                var parts = Path.GetRelativePath(rootPath, sub).Split(Path.DirectorySeparatorChar);
-                int level = parts.Length;
-                var item = new FolderItemViewModel
-                {
-                    Path = sub,
-                    Name = parts.Last(),
-                    RootPath = rootPath,
-                    Level = level,
-                    RootDisplayName = rootName
-                };
-                InsertUnderRoot(item);
-                _importedPaths.Add(sub);
-                created.Add(item);
-            }
+                Path = sub,
+                Name = parts.Last(),
+                RootPath = rootPath,
+                Level = parts.Length,
+                RootDisplayName = rootName
+            };
+            subItems.Add(item);
+            _importedPaths.Add(sub);
+            created.Add(item);
+        }
+
+        if (rootItem != null)
+        {
+            FolderItems.Add(rootItem);
+            if (subItems.Count > 0) FolderItems.InsertRange(FolderItems.Count, subItems);
+        }
+        else if (subItems.Count > 0)
+        {
+            int lastIndex = FindLastIndexOfRoot(rootPath);
+            FolderItems.InsertRange(lastIndex >= 0 ? lastIndex + 1 : FolderItems.Count, subItems);
         }
         return created;
     }
 
-    private void InsertUnderRoot(FolderItemViewModel item)
+    private int FindLastIndexOfRoot(string rootPath)
     {
-        int lastIndex = -1;
-        for (int i = 0; i < FolderItems.Count; i++)
+        for (int i = FolderItems.Count - 1; i >= 0; i--)
         {
-            if (string.Equals(FolderItems[i].RootPath, item.RootPath, StringComparison.OrdinalIgnoreCase))
-                lastIndex = i;
+            if (string.Equals(FolderItems[i].RootPath, rootPath, StringComparison.OrdinalIgnoreCase))
+                return i;
         }
-        if (lastIndex >= 0) FolderItems.Insert(lastIndex + 1, item);
-        else FolderItems.Add(item);
+        return -1;
     }
 
-    private List<string> EnumerateSubfolders(string rootPath, int maxDepth)
+    private static List<string> EnumerateSubfolders(string rootPath, int maxDepth, bool skipHidden)
     {
         var result = new List<string>();
         try
@@ -395,7 +425,7 @@ public partial class MainViewModel : ObservableObject
                     {
                         var attr = File.GetAttributes(child);
                         if ((attr & FileAttributes.ReparsePoint) != 0) continue;
-                        if (SkipHiddenSystem && (attr & (FileAttributes.Hidden | FileAttributes.System)) != 0) continue;
+                        if (skipHidden && (attr & (FileAttributes.Hidden | FileAttributes.System)) != 0) continue;
                         result.Add(child);
                         queue.Enqueue((child, depth + 1));
                         if (result.Count >= 2000) break;
@@ -417,18 +447,19 @@ public partial class MainViewModel : ObservableObject
         if (IsBusy) return;
         var rootPaths = FolderItems.Where(f => f.Level == 0).Select(f => f.Path).ToList();
 
-        for (int i = FolderItems.Count - 1; i >= 0; i--)
-        {
-            if (FolderItems[i].Level > 0)
-            {
-                _importedPaths.Remove(FolderItems[i].Path);
-                FolderItems.RemoveAt(i);
-            }
-        }
+        var removed = FolderItems.Where(f => f.Level > 0).Select(f => f.Path).ToList();
+        FolderItems.RemoveWhere(f => f.Level > 0);
+        foreach (var p in removed) _importedPaths.Remove(p);
+
+        int depth = RecursionDepth;
+        bool skipHidden = SkipHiddenSystem;
+        var enumeration = await Task.Run(() => rootPaths
+            .Select(rp => (Root: rp, Subfolders: depth > 0 ? EnumerateSubfolders(rp, depth, skipHidden) : new List<string>()))
+            .ToList());
 
         var added = new List<FolderItemViewModel>();
-        foreach (var rp in rootPaths)
-            added.AddRange(AddItemsForRoot(rp, includeSubfolders: true, onlyNew: true).Where(x => x.Level > 0));
+        foreach (var (rp, subs) in enumeration)
+            added.AddRange(InsertItemsForRoot(rp, subs, onlyNew: true).Where(x => x.Level > 0));
 
         foreach (var item in added) RefreshFolderCurrentPreview(item);
         UpdateSummary();
@@ -437,9 +468,11 @@ public partial class MainViewModel : ObservableObject
             await RunBatchAsync(added, useAi: false, silent: false, sourceLabel: L("UndoRecurseDepth", RecursionDepth));
     }
 
-    public void RefreshFolderCurrentPreview(FolderItemViewModel item)
+    public void RefreshFolderCurrentPreview(FolderItemViewModel item) =>
+        RefreshFolderCurrentPreview(item, FolderIcons.ReadCustomIconPath(item.Path));
+
+    private void RefreshFolderCurrentPreview(FolderItemViewModel item, string? customIco)
     {
-        var customIco = FolderIcons.ReadCustomIconPath(item.Path);
         if (customIco != null)
         {
             string? name = Path.GetFileNameWithoutExtension(customIco);
@@ -470,7 +503,7 @@ public partial class MainViewModel : ObservableObject
             }
         }
 
-        var bytes = Cache.GetFolderShellIconBytesSync(item.Path);
+        var bytes = await Cache.GetFolderShellIconBytesAsync(item.Path);
         if (bytes.Length > 0)
         {
             var bmp = await IconCacheService.CreateBitmapFromBytesAsync(bytes);
@@ -750,7 +783,7 @@ public partial class MainViewModel : ObservableObject
             }
 
             SettingsSvc.SaveSession();
-            await Task.Run(() => FolderIcons.RefreshExplorerIcons());
+            FolderIcons.ScheduleExplorerRefresh();
             RefreshCacheStats();
             UpdateSummary();
             if (SelectedFolders.Count > 0) OnSelectionChanged(SelectedFolders.ToList());
@@ -803,7 +836,7 @@ public partial class MainViewModel : ObservableObject
                 finally { vm.IsBusy = false; }
             }
             SettingsSvc.SaveSession();
-            await Task.Run(() => FolderIcons.RefreshExplorerIcons());
+            FolderIcons.ScheduleExplorerRefresh();
             RefreshCacheStats();
             UpdateSummary();
             ShowInfo(L("IconAppliedTitle"), L("IconAppliedMsg", icon.Name, list.Count), InfoBarSeverity.Success);
@@ -853,7 +886,7 @@ public partial class MainViewModel : ObservableObject
                 Forget(LoadFolderPreviewAsync(item));
             }
 
-            await Task.Run(() => FolderIcons.RefreshExplorerIcons());
+            FolderIcons.ScheduleExplorerRefresh();
             RefreshCacheStats();
             UpdateSummary();
             ShowInfo(L("ResetAllTitle"), L("ResetAllMsg", restored) + (failed > 0 ? L("ResetAllFailures", failed) : L("UndoDoneEnd")),
@@ -885,7 +918,7 @@ public partial class MainViewModel : ObservableObject
                 Forget(LoadFolderPreviewAsync(item));
             }
             SettingsSvc.SaveSession();
-            await Task.Run(() => FolderIcons.RefreshExplorerIcons());
+            FolderIcons.ScheduleExplorerRefresh();
             UpdateSummary();
             OnSelectionChanged(targets);
             ShowInfo(L("StatusResetDefault"), L("ResetSelectedMsg", targets.Count), InfoBarSeverity.Success);
@@ -1146,7 +1179,7 @@ public partial class MainViewModel : ObservableObject
             }
 
             SettingsSvc.SaveSession();
-            await Task.Run(() => FolderIcons.RefreshExplorerIcons());
+            FolderIcons.ScheduleExplorerRefresh();
             UpdateSummary();
             if (SelectedFolders.Count > 0) OnSelectionChanged(SelectedFolders.ToList());
             ShowInfo(L("UndoDoneTitle"), L("UndoDoneMsg", batch.Description, restored) +
@@ -1255,7 +1288,7 @@ public partial class MainViewModel : ObservableObject
                 catch { fail++; }
             }
             SettingsSvc.SaveSession();
-            await Task.Run(() => FolderIcons.RefreshExplorerIcons());
+            FolderIcons.ScheduleExplorerRefresh();
             UpdateSummary();
             RefreshCacheStats();
             ShowInfo(L("PresetImportDoneTitle"), L("PresetImportDoneMsg", ok, preset.Entries.Count - ok, fail),
@@ -1332,12 +1365,14 @@ public partial class MainViewModel : ObservableObject
 
     public async Task RefreshMiniLibraryAsync()
     {
-        var groups = await Task.Run(() => Catalog.SearchGroups(string.IsNullOrWhiteSpace(MiniLibrarySearchText) ? null : MiniLibrarySearchText, null, 48));
-        MiniLibraryGroups.Clear();
-        foreach (var g in groups)
-            MiniLibraryGroups.Add(new IconGroupViewModel(g, Cache.IsCached(g[0])));
+        string? query = string.IsNullOrWhiteSpace(MiniLibrarySearchText) ? null : MiniLibrarySearchText;
+        var snapshot = await Task.Run(() =>
+        {
+            var groups = Catalog.SearchGroups(query, null, 48);
+            return groups.Select(g => new IconGroupViewModel(g, Cache.IsCached(g[0]))).ToList();
+        });
+        MiniLibraryGroups.ReplaceAll(snapshot);
 
-        var snapshot = MiniLibraryGroups.ToList();
         using var sem = new SemaphoreSlim(8, 8);
         var tasks = snapshot.Select(async vm =>
         {
@@ -1360,57 +1395,52 @@ public partial class MainViewModel : ObservableObject
 
     public async Task RefreshLibraryAsync()
     {
-        _libraryCts.Cancel();
-        _libraryCts = new CancellationTokenSource();
-        var ct = _libraryCts.Token;
-
+        int version = ++_libraryRefreshVersion;
         string? category = SelectedCategoryIndex > 0 && SelectedCategoryIndex < CategoryOptions.Count
             ? CategoryOptions[SelectedCategoryIndex].Id : null;
         string query = LibrarySearchText;
 
-        var groups = await Task.Run(() => Catalog.SearchGroups(query, category, 3000), ct);
-        LibraryGroups.Clear();
-        int totalGroups = Catalog.SearchGroups(null, null, 5000).Count;
-        foreach (var group in groups)
-            LibraryGroups.Add(new IconGroupViewModel(group, Cache.IsCached(group[0])));
-
-        LibrarySummaryText = L("LibrarySummary", groups.Count, Catalog.Icons.Count, Cache.GetCachedCount());
-        RefreshCacheStats();
-
-        var snapshot = LibraryGroups.ToList();
-        using var sem = new SemaphoreSlim(8, 8);
-        var tasks = snapshot.Select(async vm =>
+        var result = await Task.Run(() =>
         {
-            try { await sem.WaitAsync(ct); }
-            catch { return; }
-            try
-            {
-                if (ct.IsCancellationRequested) return;
-                var front = await Cache.GetBitmapForIconAsync(vm.MainIcon, ct);
-                BitmapImage? back1 = null, back2 = null;
-                if (vm.Variants.Count > 1) back1 = await Cache.GetBitmapForIconAsync(vm.Variants[1], ct);
-                if (vm.Variants.Count > 2) back2 = await Cache.GetBitmapForIconAsync(vm.Variants[2], ct);
-                if (!ct.IsCancellationRequested)
-                {
-                    _dispatcher.TryEnqueue(() =>
-                    {
-                        if (front != null) { vm.Thumbnail = front; vm.IsCached = true; }
-                        if (back1 != null) vm.BackThumb1 = back1;
-                        if (back2 != null) vm.BackThumb2 = back2;
-                    });
-                }
-            }
-            catch
-            {
-            }
-            finally { sem.Release(); }
+            var groups = Catalog.SearchGroups(query, category, 3000);
+            var vms = groups.Select(g => new IconGroupViewModel(g, Cache.IsCached(g[0]))).ToList();
+            return (Vms: vms, Stats: Cache.GetCacheStats());
         });
-        await Task.WhenAll(tasks);
+        if (version != _libraryRefreshVersion) return;
+
+        LibraryGroups.ReplaceAll(result.Vms);
+        LibrarySummaryText = L("LibrarySummary", result.Vms.Count, Catalog.Icons.Count, result.Stats.CachedCount);
+        ApplyCacheStats(result.Stats);
+    }
+
+    public void RequestGroupThumbnails(IconGroupViewModel group)
+    {
+        if (group.ThumbnailsRequested) return;
+        group.ThumbnailsRequested = true;
+        Forget(LoadGroupThumbnailsAsync(group));
+    }
+
+    private async Task LoadGroupThumbnailsAsync(IconGroupViewModel group)
+    {
+        var front = await Cache.GetBitmapForIconAsync(group.MainIcon);
+        BitmapImage? back1 = null, back2 = null;
+        if (group.Variants.Count > 1) back1 = await Cache.GetBitmapForIconAsync(group.Variants[1]);
+        if (group.Variants.Count > 2) back2 = await Cache.GetBitmapForIconAsync(group.Variants[2]);
+        _dispatcher.TryEnqueue(() =>
+        {
+            if (front != null) { group.Thumbnail = front; group.IsCached = true; }
+            if (back1 != null) group.BackThumb1 = back1;
+            if (back2 != null) group.BackThumb2 = back2;
+        });
     }
 
     public void RefreshCacheStats()
     {
-        var s = Cache.GetCacheStats();
+        ApplyCacheStats(Cache.GetCacheStats());
+    }
+
+    private void ApplyCacheStats(CacheStats s)
+    {
         CacheStatsText = L("CacheStats", s.CachedCount, Catalog.Icons.Count, FormatSize(s.TotalBytes), s.ThumbCount, SettingsSvc.Session.AppliedIcons.Count);
         StatusMessage = L("StatusCatalogSummary", Catalog.Icons.Count, s.CachedCount);
     }
