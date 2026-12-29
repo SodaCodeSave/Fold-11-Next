@@ -19,6 +19,7 @@ public sealed record PrefetchProgress(int Completed, int Total, int Failed, long
 public sealed class IconCacheService
 {
     private readonly HttpClient _http;
+    private readonly SettingsService _settings;
     private readonly ConcurrentDictionary<string, LazyIconTask> _inflight = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _fileLocks = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (BitmapImage Image, long LastTick)> _bitmapLru = new(StringComparer.OrdinalIgnoreCase);
@@ -28,8 +29,9 @@ public sealed class IconCacheService
     private const int ShellCacheCapacity = 512;
     private long _tick;
 
-    public IconCacheService()
+    public IconCacheService(SettingsService settings)
     {
+        _settings = settings;
         _http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("Fold11Next/1.0 (Folder Icon Studio)");
     }
@@ -69,25 +71,23 @@ public sealed class IconCacheService
                 if (File.Exists(destPath) && new FileInfo(destPath).Length > 22)
                     return destPath;
 
-                var urls = BuildDownloadUrls(entry);
-                foreach (var url in urls)
+                try
                 {
-                    try
+                    using var resp = await _http.GetAsync(BuildDownloadUrl(entry), HttpCompletionOption.ResponseContentRead);
+                    if (resp.IsSuccessStatusCode)
                     {
-                        using var resp = await _http.GetAsync(url, HttpCompletionOption.ResponseContentRead);
-                        if (!resp.IsSuccessStatusCode) continue;
                         var bytes = await resp.Content.ReadAsByteArrayAsync();
-                        if (bytes.Length < 22 || bytes[0] != 0 || bytes[1] != 0 || bytes[2] != 1 || bytes[3] != 0)
-                            continue;
-
-                        var tmpPath = destPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                        await File.WriteAllBytesAsync(tmpPath, bytes);
-                        File.Move(tmpPath, destPath, true);
-                        return destPath;
+                        if (bytes.Length >= 22 && bytes[0] == 0 && bytes[1] == 0 && bytes[2] == 1 && bytes[3] == 0)
+                        {
+                            var tmpPath = destPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                            await File.WriteAllBytesAsync(tmpPath, bytes);
+                            File.Move(tmpPath, destPath, true);
+                            return destPath;
+                        }
                     }
-                    catch
-                    {
-                    }
+                }
+                catch
+                {
                 }
             }
             finally
@@ -103,20 +103,13 @@ public sealed class IconCacheService
         }
     }
 
-    private static List<string> BuildDownloadUrls(IconEntry entry)
+    private string BuildDownloadUrl(IconEntry entry)
     {
         string rawUrl = entry.UrlIcon;
         if (string.IsNullOrWhiteSpace(rawUrl))
             rawUrl = $"https://raw.githubusercontent.com/icon11-community/Folder-Ico/main/ico/{Uri.EscapeDataString(entry.SafeFileName)}.ico";
 
-        string fileName = Path.GetFileName(rawUrl);
-        var list = new List<string>
-        {
-            "https://gh-proxy.com/" + rawUrl,
-            $"https://cdn.jsdelivr.net/gh/icon11-community/Folder-Ico@main/ico/{Uri.EscapeDataString(fileName)}",
-            rawUrl
-        };
-        return list;
+        return MirrorUrlService.Resolve(rawUrl, _settings.Settings.MirrorUrl);
     }
 
     public async Task<PrefetchProgress> PrefetchAllAsync(

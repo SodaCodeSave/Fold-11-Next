@@ -24,7 +24,7 @@
 
 ### 核心能力
 - **拖入自动匹配**：将文件夹直接拖入窗口即可按名称自动匹配并更换图标，也可点击“一键自动匹配”批量处理。
-- **丰富的图标源**：采用 Folder11 官方配套的 [`icon11-community/Folder-Ico`](https://github.com/icon11-community/Folder-Ico)（1982 个现成 `.ico` 图标），内置官方推荐规则与分类体系；所有网络下载均通过 `gh-proxy.com` 加速（自动回退 jsDelivr / 直连）。
+- **丰富的图标源**：采用 Folder11 官方配套的 [`icon11-community/Folder-Ico`](https://github.com/icon11-community/Folder-Ico)（1982 个现成 `.ico` 图标），内置官方推荐规则与分类体系；网络下载默认直连 GitHub，可在「设置 → 网络与镜像源」填写自定义镜像模板（支持 `{url}` 占位符或纯前缀，如 `https://gh-proxy.com/{url}`）。
 - **AI 智能选图标**：
   - 内置**本地语义引擎**（中英文同义词库 + 标签倒排索引 + 文件夹特征文件识别），离线零配置、毫秒级出结果。
   - 在“设置 → AI 智能选图标”中开启 OpenAI 兼容接口（DeepSeek / OpenAI / 本地 Ollama 等）并填入 API Key 后，切换为大模型批量语义精排，失败自动回退本地引擎。API Key 使用 Windows DPAPI 加密保存在本机。未配置大模型时界面自动隐藏 AI 按钮。

@@ -60,10 +60,10 @@ public partial class App : Application
         settingsSvc.Load();
         I18nService.Instance.Initialize(settingsSvc.Settings.Language);
 
-        var catalog = new IconCatalogService();
+        var catalog = new IconCatalogService(settingsSvc);
         catalog.Load();
 
-        var cache = new IconCacheService();
+        var cache = new IconCacheService(settingsSvc);
         var folderIcons = new FolderIconService();
         var matcher = new MatchEngine(catalog);
         var ai = new AiIconService(settingsSvc, catalog, matcher);

@@ -6,6 +6,10 @@ namespace Fold11Next.Services;
 
 public sealed class IconCatalogService
 {
+    private readonly SettingsService _settings;
+
+    public IconCatalogService(SettingsService settings) => _settings = settings;
+
     private volatile IReadOnlyList<IconEntry> _icons = Array.Empty<IconEntry>();
     private volatile Dictionary<string, IconEntry> _byName = new(StringComparer.OrdinalIgnoreCase);
     private volatile List<CategoryInfo> _categories = new();
@@ -367,12 +371,7 @@ public sealed class IconCatalogService
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Fold11Next/1.0");
         const string rawUrl = "https://raw.githubusercontent.com/icon11-community/Folder-Ico/main/Folder11.json";
-        string[] urls =
-        {
-            "https://gh-proxy.com/" + rawUrl,
-            "https://cdn.jsdelivr.net/gh/icon11-community/Folder-Ico@main/Folder11.json",
-            rawUrl
-        };
+        string[] urls = { MirrorUrlService.Resolve(rawUrl, _settings.Settings.MirrorUrl) };
 
         foreach (var url in urls)
         {

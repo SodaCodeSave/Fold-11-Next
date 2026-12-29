@@ -16,6 +16,7 @@ public sealed class AppSettings
     public string LlmApiKeyProtected { get; set; } = string.Empty;
     public bool AutoWatchEnabled { get; set; }
     public List<string> WatchFolders { get; set; } = new();
+    public string MirrorUrl { get; set; } = string.Empty;
 
     public string GetLlmApiKey() => Win32Interop.UnprotectString(LlmApiKeyProtected);
     public void SetLlmApiKey(string key) => LlmApiKeyProtected = Win32Interop.ProtectString(key);

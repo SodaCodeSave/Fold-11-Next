@@ -94,6 +94,8 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _llmModel = string.Empty;
     [ObservableProperty] private string _aiModeHint = string.Empty;
 
+    [ObservableProperty] private string _mirrorUrl = string.Empty;
+
     [ObservableProperty] private string _cacheStatsText = string.Empty;
     [ObservableProperty] private bool _isPrefetching;
     [ObservableProperty] private double _prefetchProgress;
@@ -128,6 +130,7 @@ public partial class MainViewModel : ObservableObject
         LlmEnabled = SettingsSvc.Settings.LlmEnabled;
         LlmBaseUrl = SettingsSvc.Settings.LlmBaseUrl;
         LlmModel = SettingsSvc.Settings.LlmModel;
+        _mirrorUrl = SettingsSvc.Settings.MirrorUrl;
         ThemeIndex = SettingsSvc.Settings.Theme switch { "Dark" => 1, "System" => 2, _ => 0 };
         _languageIndex = SettingsSvc.Settings.Language switch
         {
@@ -204,6 +207,18 @@ public partial class MainViewModel : ObservableObject
         SettingsSvc.SaveSettings();
         UpdateAiHint();
         OnPropertyChanged(nameof(IsAiConfigured));
+    }
+
+    partial void OnMirrorUrlChanged(string value)
+    {
+        string trimmed = value.Trim();
+        if (!MirrorUrlService.IsValidTemplate(trimmed))
+        {
+            ShowInfo(L("MirrorUrlInvalidTitle"), L("MirrorUrlInvalidMsg"), InfoBarSeverity.Warning);
+            return;
+        }
+        SettingsSvc.Settings.MirrorUrl = trimmed;
+        SettingsSvc.SaveSettings();
     }
 
     partial void OnMiniLibrarySearchTextChanged(string value)

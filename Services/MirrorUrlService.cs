@@ -7,7 +7,10 @@ public static class MirrorUrlService
     public static bool IsValidTemplate(string? template)
     {
         if (string.IsNullOrWhiteSpace(template)) return true;
-        return Uri.TryCreate(template.Trim(), UriKind.Absolute, out var uri)
+        string candidate = template.Trim();
+        if (candidate.Contains(Placeholder, StringComparison.OrdinalIgnoreCase))
+            candidate = candidate.Replace(Placeholder, "https://example.com/a", StringComparison.OrdinalIgnoreCase);
+        return Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
             && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
     }
 

@@ -69,6 +69,16 @@
                 </StackPanel>
 
                 <StackPanel Spacing="4">
+                    <TextBlock Text="{x:Bind I18n.Get('SettingsSectionNetwork'), Mode=OneWay}" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="{x:Bind I18n.Get('SettingsSectionNetworkDesc'), Mode=OneWay}" FontSize="12" Opacity="0.65" Margin="0,0,0,6" />
+
+                    <controls:SettingsCard Header="{x:Bind I18n.Get('SetMirrorUrlHeader'), Mode=OneWay}" Description="{x:Bind I18n.Get('SetMirrorUrlDesc'), Mode=OneWay}">
+                        <TextBox Text="{x:Bind ViewModel.MirrorUrl, Mode=TwoWay}" Width="330"
+                                 PlaceholderText="{x:Bind I18n.Get('MirrorUrlPlaceholder'), Mode=OneWay}" />
+                    </controls:SettingsCard>
+                </StackPanel>
+
+                <StackPanel Spacing="4">
                     <TextBlock Text="{x:Bind I18n.Get('SettingsSectionCache'), Mode=OneWay}" FontSize="18" FontWeight="SemiBold" />
                     <TextBlock Text="{x:Bind I18n.Get('SettingsSectionCacheDesc'), Mode=OneWay}" FontSize="12" Opacity="0.65" Margin="0,0,0,6" />
 
