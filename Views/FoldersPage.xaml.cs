@@ -44,6 +44,14 @@ public sealed partial class FoldersPage : Page
         ApplyViewMode();
         DepthNumberBox.Value = ViewModel.RecursionDepth;
         Loaded += FoldersPage_Loaded;
+        Unloaded += (_, _) => HideDropOverlay();
+
+        // Child controls (ListView, Button, etc.) may mark drag events as handled; use
+        // handledEventsToo so DragLeave/Drop still reach us and never leave the overlay stuck.
+        AddHandler(DragOverEvent, new DragEventHandler(PageRoot_DragOver), true);
+        AddHandler(DragLeaveEvent, new DragEventHandler(PageRoot_DragLeave), true);
+        AddHandler(DropEvent, new DragEventHandler(PageRoot_Drop), true);
+
         ViewModel.RunInBackground(ViewModel.RefreshMiniLibraryAsync());
     }
 
@@ -210,6 +218,8 @@ public sealed partial class FoldersPage : Page
         }
     }
 
+    private void HideDropOverlay() => DropOverlay.Visibility = Visibility.Collapsed;
+
     private void PageRoot_DragOver(object sender, DragEventArgs e)
     {
         if (e.DataView.Contains(StandardDataFormats.StorageItems))
@@ -222,20 +232,22 @@ public sealed partial class FoldersPage : Page
         else
         {
             e.AcceptedOperation = DataPackageOperation.None;
+            HideDropOverlay();
         }
         e.Handled = true;
     }
 
     private void PageRoot_DragLeave(object sender, DragEventArgs e)
     {
-        DropOverlay.Visibility = Visibility.Collapsed;
+        HideDropOverlay();
+        e.Handled = true;
     }
 
     private async void PageRoot_Drop(object sender, DragEventArgs e)
     {
-        DropOverlay.Visibility = Visibility.Collapsed;
-        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        HideDropOverlay();
         e.Handled = true;
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         var deferral = e.GetDeferral();
         try
         {
@@ -251,6 +263,7 @@ public sealed partial class FoldersPage : Page
         }
         finally
         {
+            HideDropOverlay();
             deferral.Complete();
         }
     }

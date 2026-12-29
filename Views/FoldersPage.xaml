@@ -141,9 +141,6 @@
     <Grid x:Name="PageRoot"
           Background="Transparent"
           AllowDrop="True"
-          DragOver="PageRoot_DragOver"
-          DragLeave="PageRoot_DragLeave"
-          Drop="PageRoot_Drop"
           Padding="24,20,24,12"
           RowDefinitions="Auto,*,Auto">
 

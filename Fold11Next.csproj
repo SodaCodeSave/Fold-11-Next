@@ -15,7 +15,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <AssemblyTitle>Fold 11 Next</AssemblyTitle>
     <Description>现代文件夹图标工作室 - Fold11 Next</Description>
   </PropertyGroup>
