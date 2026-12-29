@@ -6,22 +6,21 @@ namespace Fold11Next.Services;
 
 public sealed class IconCatalogService
 {
-    private List<IconEntry> _icons = new();
-    private Dictionary<string, IconEntry> _byName = new(StringComparer.OrdinalIgnoreCase);
-    private List<CategoryInfo> _categories = new();
-    private readonly Dictionary<string, List<IconEntry>> _variantGroups = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string> _iconToGroupKey = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<IconEntry> _customIcons = new();
+    private volatile IReadOnlyList<IconEntry> _icons = Array.Empty<IconEntry>();
+    private volatile Dictionary<string, IconEntry> _byName = new(StringComparer.OrdinalIgnoreCase);
+    private volatile List<CategoryInfo> _categories = new();
+    private volatile Dictionary<string, List<IconEntry>> _variantGroups = new(StringComparer.OrdinalIgnoreCase);
+    private volatile Dictionary<string, string> _iconToGroupKey = new(StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyList<IconEntry> Icons => _icons;
     public IReadOnlyList<CategoryInfo> Categories => _categories;
 
-    private static readonly Dictionary<string, string> CategoryZhMap = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, string> CategoryNameKeys = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["applications"] = "应用与软件",
-        ["ai"] = "AI 人工智能",
-        ["development"] = "开发编程",
-        ["development.web"] = "Web 前端开发",
+        ["applications"] = "Cat_applications",
+        ["ai"] = "Cat_ai",
+        ["development"] = "Cat_development",
+        ["development.web"] = "Cat_development.web",
         ["development.dotnet"] = ".NET / C#",
         ["development.python"] = "Python",
         ["development.javascript"] = "JavaScript",
@@ -32,46 +31,60 @@ public sealed class IconCatalogService
         ["development.rust"] = "Rust",
         ["development.golang"] = "Go",
         ["development.go"] = "Go",
-        ["development.databases"] = "数据库",
-        ["development.game"] = "游戏开发",
+        ["development.databases"] = "Cat_development.databases",
+        ["development.game"] = "Cat_development.game",
         ["development.devops"] = "DevOps",
-        ["gaming"] = "游戏",
-        ["entertainment"] = "影音娱乐",
-        ["entertainment.memes"] = "梗图与趣味",
-        ["activities"] = "生活与活动",
-        ["activities.sports"] = "体育运动",
-        ["activities.travel-outdoors"] = "旅行户外",
-        ["activities.family-personal"] = "家庭与个人",
-        ["activities.food"] = "美食",
-        ["activities.health-fitness"] = "健康健身",
-        ["marketplaces"] = "商店与市场",
-        ["brands"] = "品牌与机构",
-        ["design"] = "设计创意",
-        ["design.3d"] = "3D 建模",
-        ["design.cad"] = "CAD 工程",
-        ["media"] = "媒体影音",
-        ["media.photos"] = "照片图片",
-        ["media.video"] = "视频影视",
-        ["media.audio"] = "音乐音频",
-        ["productivity"] = "效率办公",
-        ["communication"] = "社交沟通",
-        ["web"] = "网页与浏览器",
-        ["cloud"] = "云存储与同步",
-        ["download-transfer"] = "下载与传输",
-        ["security-privacy"] = "安全与隐私",
-        ["system-tools"] = "系统工具",
-        ["operating-systems"] = "操作系统",
-        ["hardware"] = "硬件外设",
-        ["education"] = "教育与学习",
-        ["finance"] = "金融理财",
-        ["archive-backup"] = "压缩与备份",
-        ["personalization"] = "个性美化",
-        ["generic"] = "通用文件夹"
+        ["gaming"] = "Cat_gaming",
+        ["entertainment"] = "Cat_entertainment",
+        ["entertainment.memes"] = "Cat_entertainment.memes",
+        ["activities"] = "Cat_activities",
+        ["activities.sports"] = "Cat_activities.sports",
+        ["activities.travel-outdoors"] = "Cat_activities.travel-outdoors",
+        ["activities.family-personal"] = "Cat_activities.family-personal",
+        ["activities.food"] = "Cat_activities.food",
+        ["activities.health-fitness"] = "Cat_activities.health-fitness",
+        ["marketplaces"] = "Cat_marketplaces",
+        ["brands"] = "Cat_brands",
+        ["design"] = "Cat_design",
+        ["design.3d"] = "Cat_design.3d",
+        ["design.cad"] = "Cat_design.cad",
+        ["media"] = "Cat_media",
+        ["media.photos"] = "Cat_media.photos",
+        ["media.video"] = "Cat_media.video",
+        ["media.audio"] = "Cat_media.audio",
+        ["productivity"] = "Cat_productivity",
+        ["communication"] = "Cat_communication",
+        ["web"] = "Cat_web",
+        ["cloud"] = "Cat_cloud",
+        ["download-transfer"] = "Cat_download-transfer",
+        ["security-privacy"] = "Cat_security-privacy",
+        ["system-tools"] = "Cat_system-tools",
+        ["operating-systems"] = "Cat_operating-systems",
+        ["hardware"] = "Cat_hardware",
+        ["education"] = "Cat_education",
+        ["finance"] = "Cat_finance",
+        ["archive-backup"] = "Cat_archive-backup",
+        ["personalization"] = "Cat_personalization",
+        ["generic"] = "Cat_generic",
     };
+
+    public void RefreshCategoryNames()
+    {
+        foreach (var c in _categories)
+            SetCategoryDisplayName(c);
+    }
+
+    private static void SetCategoryDisplayName(CategoryInfo c)
+    {
+        string name = CategoryNameKeys.TryGetValue(c.Id, out string? key)
+            ? (key.StartsWith("Cat_", StringComparison.Ordinal) ? I18nService.Text(key) : key)
+            : c.Name;
+        c.DisplayName = string.IsNullOrEmpty(c.Parent) ? $"📁 {name}" : $"   {name} ({c.Id})";
+    }
 
     public void Load()
     {
-        _icons = new List<IconEntry>();
+        var icons = new List<IconEntry>();
         var sourcePath = AppPaths.SeedCatalogPath;
         if (File.Exists(AppPaths.CatalogCachePath))
         {
@@ -92,21 +105,15 @@ public sealed class IconCatalogService
             using var doc = JsonDocument.Parse(File.ReadAllText(sourcePath));
             if (doc.RootElement.TryGetProperty("icons", out var iconsProp))
             {
-                _icons = JsonSerializer.Deserialize<List<IconEntry>>(iconsProp.GetRawText()) ?? new List<IconEntry>();
+                icons = JsonSerializer.Deserialize<List<IconEntry>>(iconsProp.GetRawText()) ?? new List<IconEntry>();
             }
         }
         catch
         {
-            _icons = new List<IconEntry>();
+            icons = new List<IconEntry>();
         }
 
-        _byName = _icons
-            .GroupBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-
-        BuildVariantGroups();
-
-        _categories = new List<CategoryInfo>();
+        var categories = new List<CategoryInfo>();
         if (File.Exists(AppPaths.CategoriesPath))
         {
             try
@@ -116,28 +123,41 @@ public sealed class IconCatalogService
                 {
                     foreach (var c in root.Categories)
                     {
-                        var zh = CategoryZhMap.TryGetValue(c.Id, out var z) ? z : c.Name;
-                        c.DisplayName = string.IsNullOrEmpty(c.Parent) ? $"📁 {zh}" : $"   {zh} ({c.Id})";
+                        SetCategoryDisplayName(c);
                     }
-                    _categories = root.Categories;
+                    categories = root.Categories;
                 }
             }
             catch
             {
             }
         }
-    
+        _categories = categories;
+
+        ApplyCatalog(icons);
         LoadCustomIconsFromDisk();
     }
 
-
-    private void BuildVariantGroups()
+    private void ApplyCatalog(List<IconEntry> icons)
     {
-        _variantGroups.Clear();
-        _iconToGroupKey.Clear();
+        var byName = icons
+            .GroupBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var (groups, keyMap) = BuildVariantGroups(icons, byName);
+        _icons = icons;
+        _byName = byName;
+        _variantGroups = groups;
+        _iconToGroupKey = keyMap;
+    }
+
+    private static (Dictionary<string, List<IconEntry>> Groups, Dictionary<string, string> Keys) BuildVariantGroups(
+        List<IconEntry> icons, Dictionary<string, IconEntry> byName)
+    {
+        var variantGroups = new Dictionary<string, List<IconEntry>>(StringComparer.OrdinalIgnoreCase);
+        var iconToGroupKey = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var buckets = new Dictionary<string, List<IconEntry>>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var icon in _icons)
+        foreach (var icon in icons)
         {
             var m = Regex.Match(icon.Name, @"^(.*?)[-_]\d+$");
             string baseKey = m.Success && m.Groups[1].Value.Length > 0 ? m.Groups[1].Value : icon.Name;
@@ -151,13 +171,13 @@ public sealed class IconCatalogService
             if (list.Count == 1)
             {
                 string singleName = list[0].Name;
-                _variantGroups[singleName] = new List<IconEntry> { list[0] };
-                _iconToGroupKey[singleName] = singleName;
+                variantGroups[singleName] = new List<IconEntry> { list[0] };
+                iconToGroupKey[singleName] = singleName;
                 continue;
             }
 
             string groupKey = kv.Key;
-            IconEntry? rep = _byName.TryGetValue(groupKey, out var exact) ? exact : null;
+            IconEntry? rep = byName.TryGetValue(groupKey, out var exact) ? exact : null;
             var ordered = new List<IconEntry>();
             if (rep != null)
             {
@@ -170,9 +190,10 @@ public sealed class IconCatalogService
                 ordered.AddRange(list.OrderBy(i => ExtractSuffixOrder(i.Name, groupKey)));
             }
 
-            _variantGroups[groupKey] = ordered;
-            foreach (var item in ordered) _iconToGroupKey[item.Name] = groupKey;
+            variantGroups[groupKey] = ordered;
+            foreach (var item in ordered) iconToGroupKey[item.Name] = groupKey;
         }
+        return (variantGroups, iconToGroupKey);
     }
 
     private static int ExtractSuffixOrder(string name, string baseKey)
@@ -184,19 +205,19 @@ public sealed class IconCatalogService
 
     public void RegisterCustomIcons(IEnumerable<IconEntry> customIcons)
     {
-        _icons.RemoveAll(i => i.Categories != null && i.Categories.Contains("__custom"));
-        _customIcons.Clear();
-        _customIcons.AddRange(customIcons);
-        _icons.InsertRange(0, _customIcons);
-        foreach (var c in _customIcons) _byName[c.Name] = c;
-        BuildVariantGroups();
+        var merged = new List<IconEntry>(customIcons);
+        merged.AddRange(_icons.Where(i => i.Categories == null || !i.Categories.Contains("__custom")));
+        ApplyCatalog(merged);
     }
 
     public void RegisterGeneratedIcon(IconEntry entry)
     {
-        if (!_icons.Any(i => i.Name.Equals(entry.Name, StringComparison.OrdinalIgnoreCase)))
-            _icons.Add(entry);
-        _byName[entry.Name] = entry;
+        var merged = _icons.ToList();
+        int existing = merged.FindIndex(i => i.Name.Equals(entry.Name, StringComparison.OrdinalIgnoreCase));
+        if (existing >= 0) merged[existing] = entry;
+        else merged.Add(entry);
+        _icons = merged;
+        _byName = new Dictionary<string, IconEntry>(_byName, StringComparer.OrdinalIgnoreCase) { [entry.Name] = entry };
     }
 
     public string GetGroupKey(string iconName) =>
@@ -204,8 +225,10 @@ public sealed class IconCatalogService
 
     public List<IconEntry> GetVariantsFor(string iconName)
     {
-        string key = GetGroupKey(iconName);
-        return _variantGroups.TryGetValue(key, out var list) ? list : new List<IconEntry>();
+        var keyMap = _iconToGroupKey;
+        var groups = _variantGroups;
+        string key = keyMap.TryGetValue(iconName, out var k) ? k : iconName;
+        return groups.TryGetValue(key, out var list) ? list : new List<IconEntry>();
     }
 
     public List<List<IconEntry>> GroupIcons(IEnumerable<IconEntry> icons)
@@ -256,9 +279,9 @@ public sealed class IconCatalogService
     {
         var list = new List<CategoryInfo>
         {
-            new() { Id = string.Empty, DisplayName = "全部分类" }
+            new() { Id = string.Empty, DisplayName = I18nService.Text("Cat_all") }
         };
-        list.Add(new CategoryInfo { Id = "__custom", DisplayName = "自定义图标" });
+        list.Add(new CategoryInfo { Id = "__custom", DisplayName = I18nService.Text("Cat_custom") });
         list.AddRange(_categories.OrderBy(c => c.Parent == null ? 0 : 1).ThenBy(c => c.DisplayName));
         return list;
     }
@@ -350,6 +373,6 @@ public sealed class IconCatalogService
             {
             }
         }
-        throw new InvalidOperationException("图标目录更新失败，请检查网络连接（内置目录仍可正常使用）。");
+        throw new InvalidOperationException(I18nService.Text("CatalogUpdateFailed"));
     }
 }

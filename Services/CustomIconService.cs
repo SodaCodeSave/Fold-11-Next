@@ -99,7 +99,7 @@ public sealed class CustomIconService
         var entry = new IconEntry
         {
             Name = iconName,
-            DisplayName = baseIcon.DisplayName + "（染色 " + hue + "°）",
+            DisplayName = baseIcon.DisplayName + I18nService.Text("CustomTintSuffix", hue),
             Category = baseIcon.Category,
             Categories = baseIcon.Categories,
             Tags = baseIcon.Tags
@@ -114,7 +114,7 @@ public sealed class CustomIconService
         string? baseIcoPath = baseIcon.UrlIcon.StartsWith("custom", StringComparison.Ordinal) || File.Exists(Path.Combine(AppPaths.IconStoreDir, baseIcon.SafeFileName + ".ico"))
             ? Path.Combine(AppPaths.IconStoreDir, baseIcon.SafeFileName + ".ico") : null;
         if (baseIcoPath == null || !File.Exists(baseIcoPath))
-            throw new InvalidOperationException("请先让基础图标缓存到本地后再染色");
+            throw new InvalidOperationException(I18nService.Text("CustomNeedCachedBase"));
 
         await Task.Run(() =>
         {

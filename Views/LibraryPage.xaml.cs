@@ -1,3 +1,4 @@
+using Fold11Next.Services;
 using Fold11Next.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -7,6 +8,7 @@ namespace Fold11Next.Views;
 public sealed partial class LibraryPage : Page
 {
     public MainViewModel ViewModel => App.MainVm;
+    public I18nService I18n => I18nService.Instance;
     private DispatcherTimer? _debounceTimer;
     private bool _initialized;
 
@@ -87,13 +89,13 @@ public sealed partial class LibraryPage : Page
     {
         try
         {
-            ViewModel.ShowInfo("正在更新目录", "正在通过 gh-proxy 拉取 Folder11 最新图标目录…", InfoBarSeverity.Informational);
+            ViewModel.ShowInfo(I18nService.Text("LibraryUpdatingTitle"), I18nService.Text("LibraryUpdatingMsg"), InfoBarSeverity.Informational);
             int count = await ViewModel.RefreshCatalogAndIndexAsync();
-            ViewModel.ShowInfo("目录已更新", $"已更新本地图标目录，共 {count} 个图标，名称匹配索引已同步重建。", InfoBarSeverity.Success);
+            ViewModel.ShowInfo(I18nService.Text("LibraryUpdatedTitle"), I18nService.Text("LibraryUpdatedMsg", count), InfoBarSeverity.Success);
         }
         catch (Exception ex)
         {
-            ViewModel.ShowInfo("更新失败", ex.Message, InfoBarSeverity.Error);
+            ViewModel.ShowInfo(I18nService.Text("CommonUpdateFailed"), ex.Message, InfoBarSeverity.Error);
         }
     }
 

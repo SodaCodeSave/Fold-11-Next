@@ -20,10 +20,12 @@ public sealed class IconCacheService
 {
     private readonly HttpClient _http;
     private readonly ConcurrentDictionary<string, LazyIconTask> _inflight = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, byte[]> _shellThumbCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _fileLocks = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (BitmapImage Image, long LastTick)> _bitmapLru = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lruLock = new();
+    private readonly Dictionary<string, (byte[] Bytes, long Tick)> _shellThumbCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _shellCacheLock = new();
+    private const int ShellCacheCapacity = 512;
     private long _tick;
 
     public IconCacheService()
@@ -46,68 +48,59 @@ public sealed class IconCacheService
         ? Directory.EnumerateFiles(AppPaths.IconStoreDir, "*.ico").Count()
         : 0;
 
-    public Task<string> EnsureIconAsync(IconEntry entry, CancellationToken ct = default)
+    public async Task<string> EnsureIconAsync(IconEntry entry, CancellationToken ct = default)
     {
         var cached = GetCachedIcoPath(entry);
-        if (cached != null) return Task.FromResult(cached);
+        if (cached != null) return cached;
 
-        var lazy = _inflight.GetOrAdd(entry.Name, _ => new LazyIconTask(() => DownloadIconCoreAsync(entry, ct)));
-        return AwaitAndCleanupAsync(entry.Name, lazy);
+        var lazy = _inflight.GetOrAdd(entry.Name, name => new LazyIconTask(() => DownloadIconCoreAsync(entry, name)));
+        return await lazy.Value.WaitAsync(ct);
     }
 
-    private async Task<string> AwaitAndCleanupAsync(string name, LazyIconTask lazy)
+    private async Task<string> DownloadIconCoreAsync(IconEntry entry, string name)
     {
         try
         {
-            return await lazy.Value;
-        }
-        finally
-        {
-            _inflight.TryRemove(new KeyValuePair<string, LazyIconTask>(name, lazy));
-        }
-    }
-
-    private async Task<string> DownloadIconCoreAsync(IconEntry entry, CancellationToken ct)
-    {
-        var destPath = GetIconStorePath(entry);
-        var lockObj = _fileLocks.GetOrAdd(destPath, _ => new SemaphoreSlim(1, 1));
-        await lockObj.WaitAsync(ct);
-        try
-        {
-            if (File.Exists(destPath) && new FileInfo(destPath).Length > 22)
-                return destPath;
-
-            var urls = BuildDownloadUrls(entry);
-            foreach (var url in urls)
+            var destPath = GetIconStorePath(entry);
+            var lockObj = _fileLocks.GetOrAdd(destPath, _ => new SemaphoreSlim(1, 1));
+            await lockObj.WaitAsync();
+            try
             {
-                try
-                {
-                    using var resp = await _http.GetAsync(url, HttpCompletionOption.ResponseContentRead, ct);
-                    if (!resp.IsSuccessStatusCode) continue;
-                    var bytes = await resp.Content.ReadAsByteArrayAsync(ct);
-                    if (bytes.Length < 22 || bytes[0] != 0 || bytes[1] != 0 || bytes[2] != 1 || bytes[3] != 0)
-                        continue;
-
-                    var tmpPath = destPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                    await File.WriteAllBytesAsync(tmpPath, bytes, ct);
-                    File.Move(tmpPath, destPath, true);
+                if (File.Exists(destPath) && new FileInfo(destPath).Length > 22)
                     return destPath;
-                }
-                catch (OperationCanceledException)
+
+                var urls = BuildDownloadUrls(entry);
+                foreach (var url in urls)
                 {
-                    throw;
-                }
-                catch
-                {
+                    try
+                    {
+                        using var resp = await _http.GetAsync(url, HttpCompletionOption.ResponseContentRead);
+                        if (!resp.IsSuccessStatusCode) continue;
+                        var bytes = await resp.Content.ReadAsByteArrayAsync();
+                        if (bytes.Length < 22 || bytes[0] != 0 || bytes[1] != 0 || bytes[2] != 1 || bytes[3] != 0)
+                            continue;
+
+                        var tmpPath = destPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                        await File.WriteAllBytesAsync(tmpPath, bytes);
+                        File.Move(tmpPath, destPath, true);
+                        return destPath;
+                    }
+                    catch
+                    {
+                    }
                 }
             }
+            finally
+            {
+                lockObj.Release();
+            }
+
+            throw new InvalidOperationException(I18nService.Text("IconDownloadFailed", entry.Name));
         }
         finally
         {
-            lockObj.Release();
+            _inflight.TryRemove(name, out _);
         }
-
-        throw new InvalidOperationException($"图标 {entry.Name} 下载失败");
     }
 
     private static List<string> BuildDownloadUrls(IconEntry entry)
@@ -326,10 +319,42 @@ public sealed class IconCacheService
     }
 
 
+    private long _shellTick;
+
+    private bool TryGetShellThumb(string key, out byte[] bytes)
+    {
+        lock (_shellCacheLock)
+        {
+            if (_shellThumbCache.TryGetValue(key, out var entry) && entry.Bytes.Length > 0)
+            {
+                _shellThumbCache[key] = (entry.Bytes, ++_shellTick);
+                bytes = entry.Bytes;
+                return true;
+            }
+        }
+        bytes = Array.Empty<byte>();
+        return false;
+    }
+
+    private void PutShellThumb(string key, byte[] bytes)
+    {
+        if (bytes.Length == 0) return;
+        lock (_shellCacheLock)
+        {
+            _shellThumbCache[key] = (bytes, ++_shellTick);
+            if (_shellThumbCache.Count > ShellCacheCapacity)
+            {
+                int removeCount = _shellThumbCache.Count - ShellCacheCapacity;
+                foreach (var k in _shellThumbCache.OrderBy(kv => kv.Value.Tick).Take(removeCount).Select(kv => kv.Key).ToList())
+                    _shellThumbCache.Remove(k);
+            }
+        }
+    }
+
     public byte[] GetFolderShellIconBytesSync(string folderPath)
     {
         string cacheKey = folderPath + "|" + (Directory.Exists(folderPath) ? Directory.GetLastWriteTimeUtc(folderPath).Ticks : 0);
-        if (_shellThumbCache.TryGetValue(cacheKey, out var cached) && cached.Length > 0) return cached;
+        if (TryGetShellThumb(cacheKey, out var cached)) return cached;
 
         byte[] resultBytes = Array.Empty<byte>();
         try
@@ -367,57 +392,15 @@ public sealed class IconCacheService
             resultBytes = Array.Empty<byte>();
         }
 
-        if (resultBytes.Length > 0)
-        {
-            if (_shellThumbCache.Count > 800) _shellThumbCache.Clear();
-            _shellThumbCache[cacheKey] = resultBytes;
-        }
+        PutShellThumb(cacheKey, resultBytes);
         return resultBytes;
     }
 
     public Task<byte[]> GetFolderShellIconBytesAsync(string folderPath)
     {
         string cacheKey = folderPath + "|" + (Directory.Exists(folderPath) ? Directory.GetLastWriteTimeUtc(folderPath).Ticks : 0);
-        if (_shellThumbCache.TryGetValue(cacheKey, out var cached)) return Task.FromResult(cached);
-        if (_shellThumbCache.Count > 600) _shellThumbCache.Clear();
+        if (TryGetShellThumb(cacheKey, out var cached)) return Task.FromResult(cached);
 
-        return Task.Run(() =>
-        {
-            byte[] resultBytes;
-            try
-            {
-                var shinfo = new Win32Interop.SHFILEINFO();
-                IntPtr ret = Win32Interop.SHGetFileInfo(folderPath, 0, ref shinfo, (uint)Marshal.SizeOf<Win32Interop.SHFILEINFO>(),
-                    Win32Interop.SHGFI_ICON | Win32Interop.SHGFI_LARGEICON);
-                if (ret == IntPtr.Zero || shinfo.hIcon == IntPtr.Zero) return Array.Empty<byte>();
-                try
-                {
-                    using var icon = Icon.FromHandle(shinfo.hIcon);
-                    using var src = icon.ToBitmap();
-                    using var bmp = new Bitmap(96, 96, PixelFormat.Format32bppArgb);
-                    using (var g = Graphics.FromImage(bmp))
-                    {
-                        g.Clear(Color.Transparent);
-                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                        int w = Math.Min(96, src.Width);
-                        int h = Math.Min(96, src.Height);
-                        g.DrawImage(src, new Rectangle((96 - w) / 2, (96 - h) / 2, w, h));
-                    }
-                    using var ms = new MemoryStream();
-                    bmp.Save(ms, ImageFormat.Png);
-                    resultBytes = ms.ToArray();
-                }
-                finally
-                {
-                    Win32Interop.DestroyIcon(shinfo.hIcon);
-                }
-            }
-            catch
-            {
-                resultBytes = Array.Empty<byte>();
-            }
-            _shellThumbCache[cacheKey] = resultBytes;
-            return resultBytes;
-        });
+        return Task.Run(() => GetFolderShellIconBytesSync(folderPath));
     }
 }

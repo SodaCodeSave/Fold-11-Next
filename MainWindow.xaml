@@ -20,14 +20,14 @@
                 <Image x:Name="AppLogoImage" Width="28" Height="28" Stretch="Uniform" />
                 <StackPanel Spacing="1" VerticalAlignment="Center">
                     <TextBlock Text="Fold 11 Next" FontWeight="SemiBold" FontSize="13" />
-                    <TextBlock Text="现代文件夹图标工作室" FontSize="11" Opacity="0.65" />
+                    <TextBlock Text="{x:Bind I18n.Get('AppSubtitle'), Mode=OneWay}" FontSize="11" Opacity="0.65" />
                 </StackPanel>
             </StackPanel>
 
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="180,0,170,0">
                 <AutoSuggestBox x:Name="GlobalSearchBox"
                                 Width="440" MaxWidth="560" MinWidth="220"
-                                PlaceholderText="搜索图标名称或标签 (Ctrl+K)"
+                                PlaceholderText="{x:Bind I18n.Get('GlobalSearchPlaceholder'), Mode=OneWay}"
                                 HorizontalAlignment="Center"
                                 QuerySubmitted="GlobalSearchBox_QuerySubmitted"
                                 TextChanged="GlobalSearchBox_TextChanged">
@@ -51,12 +51,12 @@
                         SelectionChanged="RootNavigationView_SelectionChanged">
 
             <NavigationView.MenuItems>
-                <NavigationViewItem Content="文件夹" Tag="Folders" >
+                <NavigationViewItem Content="{x:Bind I18n.Get('NavFolders'), Mode=OneWay}" Tag="Folders" >
                     <NavigationViewItem.Icon>
                         <SymbolIcon Symbol="Folder" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="图标库" Tag="Library">
+                <NavigationViewItem Content="{x:Bind I18n.Get('NavLibrary'), Mode=OneWay}" Tag="Library">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE8F4;" FontSize="17" FontFamily="Segoe Fluent Icons" />
                     </NavigationViewItem.Icon>
@@ -64,7 +64,7 @@
             </NavigationView.MenuItems>
 
             <NavigationView.FooterMenuItems>
-                <NavigationViewItem Content="设置" Tag="Settings">
+                <NavigationViewItem Content="{x:Bind I18n.Get('NavSettings'), Mode=OneWay}" Tag="Settings">
                     <NavigationViewItem.Icon>
                         <SymbolIcon Symbol="Setting" />
                     </NavigationViewItem.Icon>

@@ -43,7 +43,7 @@ public sealed class PresetService
     {
         var file = JsonSerializer.Deserialize<PresetFile>(File.ReadAllText(path, Encoding.UTF8));
         if (file == null || file.Format != "Fold11NextPreset" || file.Entries == null)
-            throw new InvalidOperationException("不是有效的 Fold 11 Next 图标方案文件。");
+            throw new InvalidOperationException(I18nService.Text("PresetInvalidFile"));
         return file;
     }
 
@@ -52,7 +52,7 @@ public sealed class PresetService
         if (string.IsNullOrWhiteSpace(base64)) return null;
         var bytes = Convert.FromBase64String(base64);
         if (bytes.Length < 22 || bytes[0] != 0 || bytes[2] != 1)
-            throw new InvalidOperationException("方案中内嵌的图标数据损坏。");
+            throw new InvalidOperationException(I18nService.Text("PresetCorruptEmbedded"));
         string hash = Convert.ToHexString(SHA256.HashData(bytes))[..12].ToLowerInvariant();
         string dest = Path.Combine(AppPaths.IconStoreDir, "preset_" + hash + ".ico");
         if (!File.Exists(dest)) File.WriteAllBytes(dest, bytes);

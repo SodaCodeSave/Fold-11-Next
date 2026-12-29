@@ -15,6 +15,7 @@ namespace Fold11Next;
 public sealed partial class MainWindow : Window
 {
     public MainViewModel ViewModel => App.MainVm;
+    public I18nService I18n => I18nService.Instance;
     private bool _initialNavigationDone;
 
     public MainWindow()

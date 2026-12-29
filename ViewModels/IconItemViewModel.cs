@@ -1,11 +1,15 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Fold11Next.Models;
+using Fold11Next.Services;
 using Microsoft.UI.Xaml.Media;
 
 namespace Fold11Next.ViewModels;
 
 public partial class IconItemViewModel : ObservableObject
 {
+    public I18nService I18n => I18nService.Instance;
+    public void RefreshLocalization() => OnPropertyChanged(string.Empty);
+
     public IconEntry Entry { get; }
     public string Name => Entry.DisplayName;
     public string TagSummary => Entry.TagsSummary;
@@ -25,7 +29,7 @@ public partial class IconItemViewModel : ObservableObject
     [ObservableProperty]
     private bool _isCurrentVariant;
 
-    public string CacheStatusText => IsCached ? "本地已缓存" : "按需下载";
+    public string CacheStatusText => I18nService.Text(IsCached ? "CacheStatusCached" : "CacheStatusOnDemand");
 
     public IconItemViewModel(IconEntry entry, bool isCached)
     {

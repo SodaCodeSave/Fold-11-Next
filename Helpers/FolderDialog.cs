@@ -10,7 +10,7 @@ public static class FolderDialog
     private const uint FOS_PATHMUSTEXIST = 0x00000800;
     private const uint SIGDN_FILESYSPATH = 0x80058000;
 
-    public static List<string> PickFolders(IntPtr ownerHwnd, string title = "选择要添加的文件夹（可多选）")
+    public static List<string> PickFolders(IntPtr ownerHwnd, string? title = null)
     {
         IFileOpenDialog? dialog = null;
         try
@@ -20,7 +20,7 @@ public static class FolderDialog
 
             dialog.GetOptions(out uint options);
             dialog.SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_ALLOWMULTISELECT | FOS_PATHMUSTEXIST);
-            dialog.SetTitle(title);
+            dialog.SetTitle(title ?? Services.I18nService.Text("PickFoldersDefault"));
 
             int hr = dialog.Show(ownerHwnd);
             if (hr != 0) return new List<string>();
@@ -72,7 +72,7 @@ public static class FolderDialog
             dialog = (IFileOpenDialog)Activator.CreateInstance(Type.GetTypeFromCLSID(guid)!)!;
             dialog.GetOptions(out uint options);
             dialog.SetOptions(options & ~FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_ALLOWMULTISELECT | FOS_PATHMUSTEXIST);
-            dialog.SetTitle(title);
+            dialog.SetTitle(title ?? Services.I18nService.Text("PickFoldersDefault"));
             if (dialog.Show(ownerHwnd) != 0) return new List<string>();
 
             var paths = new List<string>();
@@ -118,7 +118,7 @@ public static class FolderDialog
             dialog = (IFileSaveDialog)Activator.CreateInstance(Type.GetTypeFromCLSID(clsid)!)!;
             dialog.GetOptions(out uint options);
             dialog.SetOptions(options | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_OVERWRITEPROMPT);
-            dialog.SetTitle("保存图标方案文件");
+            dialog.SetTitle(Services.I18nService.Text("SavePresetDialog"));
             dialog.SetDefaultExtension("json");
             dialog.SetFileName(defaultFileName);
             if (dialog.Show(ownerHwnd) != 0) return null;

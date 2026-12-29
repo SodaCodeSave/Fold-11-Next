@@ -52,6 +52,9 @@ public static class Win32Interop
     [DllImport("user32.dll")]
     public static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int MessageBox(IntPtr hWnd, string text, string caption, uint type);
+
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT
     {

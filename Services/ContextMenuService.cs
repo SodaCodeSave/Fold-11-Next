@@ -36,9 +36,9 @@ public sealed class ContextMenuService
         }
 
         string exe = GetAppExePath();
-        WriteMenuItem("Fold11Next.Match", "Fold11 Next：按名称换图标", exe, "--match");
-        WriteMenuItem("Fold11Next.Pick", "Fold11 Next：选择图标…", exe, "--pick");
-        WriteMenuItem("Fold11Next.Reset", "Fold11 Next：恢复默认图标", exe, "--reset");
+        WriteMenuItem("Fold11Next.Match", I18nService.Text("ContextMenuMatch"), exe, "--match");
+        WriteMenuItem("Fold11Next.Pick", I18nService.Text("ContextMenuPick"), exe, "--pick");
+        WriteMenuItem("Fold11Next.Reset", I18nService.Text("ContextMenuReset"), exe, "--reset");
     }
 
     private static void WriteMenuItem(string subKey, string label, string exe, string verb)

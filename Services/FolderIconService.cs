@@ -27,8 +27,8 @@ public sealed class FolderIconService
 
     public void ApplyIcon(string folderPath, string icoPath)
     {
-        if (!Directory.Exists(folderPath)) throw new DirectoryNotFoundException("文件夹不存在：" + folderPath);
-        if (!File.Exists(icoPath)) throw new FileNotFoundException("图标文件不存在", icoPath);
+        if (!Directory.Exists(folderPath)) throw new DirectoryNotFoundException(I18nService.Text("FolderNotFound", folderPath));
+        if (!File.Exists(icoPath)) throw new FileNotFoundException(I18nService.Text("IconFileNotFound"), icoPath);
 
         var folderAttr = File.GetAttributes(folderPath);
         CreateBackupIfNeeded(folderPath, folderAttr);

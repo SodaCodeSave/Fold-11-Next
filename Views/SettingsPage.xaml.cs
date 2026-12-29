@@ -1,4 +1,5 @@
 using Fold11Next.Helpers;
+using Fold11Next.Services;
 using Fold11Next.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -9,16 +10,23 @@ namespace Fold11Next.Views;
 public sealed partial class SettingsPage : Page
 {
     public MainViewModel ViewModel => App.MainVm;
+    public I18nService I18n => I18nService.Instance;
 
     public SettingsPage()
     {
         InitializeComponent();
         SettingsDepthBox.Value = ViewModel.RecursionDepth;
-        Loaded += (_, _) =>
-        {
-            if (!string.IsNullOrEmpty(ViewModel.SettingsSvc.Settings.GetLlmApiKey()))
-                ApiKeyBox.PlaceholderText = "••••••••（已保存密钥，输入新值可覆盖）";
-        };
+        Loaded += (_, _) => RefreshPlaceholders();
+        I18n.PropertyChanged += (_, _) => DispatcherQueue.TryEnqueue(RefreshPlaceholders);
+    }
+
+    private void RefreshPlaceholders()
+    {
+        ApiKeyBox.PlaceholderText = string.IsNullOrEmpty(ViewModel.SettingsSvc.Settings.GetLlmApiKey())
+            ? I18nService.Text("ApiKeyPlaceholder")
+            : I18nService.Text("ApiKeySavedPlaceholder");
+        if (TestLlmButton.IsEnabled)
+            TestLlmButton.Content = I18nService.Text("BtnTestLlm");
     }
 
     private void SettingsDepthBox_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
@@ -34,13 +42,13 @@ public sealed partial class SettingsPage : Page
         var key = ApiKeyBox.Password?.Trim() ?? string.Empty;
         if (string.IsNullOrEmpty(key))
         {
-            ViewModel.ShowInfo("未输入密钥", "请在输入框中填写 API Key 后点击保存。", InfoBarSeverity.Warning);
+            ViewModel.ShowInfo(I18nService.Text("KeyMissingTitle"), I18nService.Text("KeyMissingMsg"), InfoBarSeverity.Warning);
             return;
         }
         ViewModel.SaveLlmApiKeyFromPassword(key);
         ApiKeyBox.Password = string.Empty;
-        ApiKeyBox.PlaceholderText = "••••••••（已保存密钥，输入新值可覆盖）";
-        ViewModel.ShowInfo("密钥已保存", "API Key 已使用 Windows DPAPI 加密保存到本地。", InfoBarSeverity.Success);
+        ApiKeyBox.PlaceholderText = I18nService.Text("ApiKeySavedPlaceholder");
+        ViewModel.ShowInfo(I18nService.Text("KeySavedTitle"), I18nService.Text("KeySavedMsg"), InfoBarSeverity.Success);
     }
 
     private void ApiKeyBox_KeyDown(object sender, KeyRoutedEventArgs e)
@@ -51,17 +59,17 @@ public sealed partial class SettingsPage : Page
     private async void TestLlm_Click(object sender, RoutedEventArgs e)
     {
         TestLlmButton.IsEnabled = false;
-        TestLlmButton.Content = "正在测试…";
+        TestLlmButton.Content = I18nService.Text("BtnTesting");
         try
         {
             var result = await ViewModel.TestLlmAsync();
-            ViewModel.ShowInfo(result.Ok ? "连接成功" : "连接失败", result.Message,
+            ViewModel.ShowInfo(I18nService.Text(result.Ok ? "ConnectionSuccessTitle" : "ConnectionFailedTitle"), result.Message,
                 result.Ok ? InfoBarSeverity.Success : InfoBarSeverity.Error);
         }
         finally
         {
             TestLlmButton.IsEnabled = true;
-            TestLlmButton.Content = "测试连接";
+            TestLlmButton.Content = I18nService.Text("BtnTestLlm");
         }
     }
 
@@ -78,20 +86,20 @@ public sealed partial class SettingsPage : Page
     {
         try
         {
-            ViewModel.ShowInfo("正在更新", "正在拉取最新图标目录…", InfoBarSeverity.Informational);
+            ViewModel.ShowInfo(I18nService.Text("SettingsUpdatingTitle"), I18nService.Text("SettingsUpdatingMsg"), InfoBarSeverity.Informational);
             int count = await ViewModel.RefreshCatalogAndIndexAsync();
-            ViewModel.ShowInfo("更新完成", $"图标目录已更新至 {count} 个图标。", InfoBarSeverity.Success);
+            ViewModel.ShowInfo(I18nService.Text("SettingsUpdatedTitle"), I18nService.Text("SettingsUpdatedMsg", count), InfoBarSeverity.Success);
         }
         catch (Exception ex)
         {
-            ViewModel.ShowInfo("更新失败", ex.Message, InfoBarSeverity.Error);
+            ViewModel.ShowInfo(I18nService.Text("CommonUpdateFailed"), ex.Message, InfoBarSeverity.Error);
         }
     }
 
     private async void AddWatchFolder_Click(object sender, RoutedEventArgs e)
     {
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.WindowInstance!);
-        var paths = await Task.Run(() => FolderDialog.PickFolders(hwnd, "选择要自动监控的目录（可多选）"));
+        var paths = await Task.Run(() => FolderDialog.PickFolders(hwnd, I18nService.Text("PickWatchFolders")));
         if (paths.Count > 0) ViewModel.AddWatchFolders(paths);
     }
 
@@ -103,19 +111,19 @@ public sealed partial class SettingsPage : Page
     private async void ExportPreset_Click(object sender, RoutedEventArgs e)
     {
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.WindowInstance!);
-        string defaultName = "Fold11Next图标方案_" + DateTime.Now.ToString("yyyyMMdd") + ".json";
+        string defaultName = I18nService.Text("PresetDefaultFileName") + DateTime.Now.ToString("yyyyMMdd") + ".json";
         var path = await Task.Run(() => FolderDialog.SaveJsonFile(hwnd, defaultName));
         if (!string.IsNullOrWhiteSpace(path))
         {
             try { ViewModel.ExportPresetToFile(path); }
-            catch (Exception ex) { ViewModel.ShowInfo("导出失败", ex.Message, InfoBarSeverity.Error); }
+            catch (Exception ex) { ViewModel.ShowInfo(I18nService.Text("PresetExportFailed"), ex.Message, InfoBarSeverity.Error); }
         }
     }
 
     private async void ImportPreset_Click(object sender, RoutedEventArgs e)
     {
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.WindowInstance!);
-        var files = await Task.Run(() => FolderDialog.PickFiles(hwnd, "选择要导入的图标方案 JSON 文件"));
+        var files = await Task.Run(() => FolderDialog.PickFiles(hwnd, I18nService.Text("PickPresetJson")));
         var json = files.FirstOrDefault(f => f.EndsWith(".json", StringComparison.OrdinalIgnoreCase));
         if (json != null) await ViewModel.ImportPresetFromFileAsync(json);
     }

@@ -27,7 +27,7 @@
     <PackageReference Include="System.Drawing.Common" Version="8.0.34" />
   </ItemGroup>
   <ItemGroup>
-    <None Update="Assets\Metadata\*.json">
+    <None Update="Assets\Metadata\*.json;Assets\Locales\*.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <Content Include="Assets\app.ico;Assets\logo.png">

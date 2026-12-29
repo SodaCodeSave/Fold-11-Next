@@ -15,14 +15,22 @@ public sealed class MatchEngine
         public string[] Categories = Array.Empty<string>();
     }
 
+    private sealed class IndexSnapshot
+    {
+        public List<IconEntry> Icons = new();
+        public string[] LowerNames = Array.Empty<string>();
+        public Dictionary<string, int> NameToIndex = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> GroupKeys = new(StringComparer.OrdinalIgnoreCase);
+        public List<RecommendationRule> Rules = new();
+        public List<Concept> Concepts = new();
+        public Dictionary<string, List<int>> TagIndex = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, List<int>> NameTokenIndex = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, List<int>> CategoryIndex = new(StringComparer.OrdinalIgnoreCase);
+        public string[] FallbackPool = Array.Empty<string>();
+    }
+
     private readonly IconCatalogService _catalog;
-    private List<IconEntry> _icons = new();
-    private List<RecommendationRule> _rules = new();
-    private List<Concept> _concepts = new();
-    private Dictionary<string, List<int>> _tagIndex = new(StringComparer.OrdinalIgnoreCase);
-    private Dictionary<string, List<int>> _nameTokenIndex = new(StringComparer.OrdinalIgnoreCase);
-    private Dictionary<string, List<int>> _categoryIndex = new(StringComparer.OrdinalIgnoreCase);
-    private string[] _fallbackPool = { "files", "folder11", "bookmark", "kit", "application" };
+    private volatile IndexSnapshot _snapshot = new();
 
     public MatchEngine(IconCatalogService catalog)
     {
@@ -32,19 +40,23 @@ public sealed class MatchEngine
 
     public void RebuildIndex()
     {
-        _icons = _catalog.Icons.ToList();
-        _tagIndex.Clear();
-        _nameTokenIndex.Clear();
-        _categoryIndex.Clear();
+        var snap = new IndexSnapshot();
+        snap.Icons = _catalog.Icons.ToList();
+        var icons = snap.Icons;
+        snap.LowerNames = new string[icons.Count];
 
-        for (int i = 0; i < _icons.Count; i++)
+        for (int i = 0; i < icons.Count; i++)
         {
-            var icon = _icons[i];
+            var icon = icons[i];
+            snap.LowerNames[i] = icon.Name.ToLowerInvariant();
+            snap.NameToIndex.TryAdd(icon.Name, i);
+            snap.GroupKeys[icon.Name] = _catalog.GetGroupKey(icon.Name);
+
             if (icon.Tags != null)
             {
                 foreach (var tag in icon.Tags.Select(t => t.ToLowerInvariant()).Distinct())
                 {
-                    if (!_tagIndex.TryGetValue(tag, out var list)) _tagIndex[tag] = list = new List<int>();
+                    if (!snap.TagIndex.TryGetValue(tag, out var list)) snap.TagIndex[tag] = list = new List<int>();
                     list.Add(i);
                 }
             }
@@ -59,24 +71,23 @@ public sealed class MatchEngine
                 for (int len = 1; len <= parts.Length; len++)
                 {
                     string key = string.Join('.', parts.Take(len));
-                    if (!_categoryIndex.TryGetValue(key, out var clist)) _categoryIndex[key] = clist = new List<int>();
+                    if (!snap.CategoryIndex.TryGetValue(key, out var clist)) snap.CategoryIndex[key] = clist = new List<int>();
                     if (!clist.Contains(i)) clist.Add(i);
                 }
             }
 
-            foreach (var tok in Tokenize(icon.Name.ToLowerInvariant()).Distinct())
+            foreach (var tok in Tokenize(snap.LowerNames[i]).Distinct())
             {
-                if (!_nameTokenIndex.TryGetValue(tok, out var list)) _nameTokenIndex[tok] = list = new List<int>();
+                if (!snap.NameTokenIndex.TryGetValue(tok, out var list)) snap.NameTokenIndex[tok] = list = new List<int>();
                 list.Add(i);
             }
         }
 
-        _rules = new List<RecommendationRule>();
         if (File.Exists(AppPaths.RulesPath))
         {
             try
             {
-                _rules = System.Text.Json.JsonSerializer.Deserialize<RecommendationRulesRoot>(
+                snap.Rules = System.Text.Json.JsonSerializer.Deserialize<RecommendationRulesRoot>(
                     File.ReadAllText(AppPaths.RulesPath))?.Rules ?? new List<RecommendationRule>();
             }
             catch
@@ -84,8 +95,10 @@ public sealed class MatchEngine
             }
         }
 
-        _concepts = BuildConcepts();
-        _fallbackPool = _fallbackPool.Where(n => _catalog.GetByName(n) != null).DefaultIfEmpty("files").ToArray();
+        snap.Concepts = BuildConcepts();
+        snap.FallbackPool = new[] { "files", "folder11", "bookmark", "kit", "application" }
+            .Where(n => snap.NameToIndex.ContainsKey(n)).DefaultIfEmpty("files").ToArray();
+        _snapshot = snap;
     }
 
     private static List<string> Tokenize(string text)
@@ -100,6 +113,8 @@ public sealed class MatchEngine
 
     public List<IconMatchResult> Match(string folderName, string? folderPath = null, int topN = 12, bool deepSemantic = false)
     {
+        var snap = _snapshot;
+        var icons = snap.Icons;
         var nameLower = folderName.Trim().ToLowerInvariant();
         var tokens = Tokenize(nameLower);
         var candidateScores = new Dictionary<int, double>();
@@ -116,7 +131,7 @@ public sealed class MatchEngine
         }
 
         var brandMatched = false;
-        foreach (var concept in _concepts)
+        foreach (var concept in snap.Concepts)
         {
             double bestAliasStrength = 0;
             string? matchedAlias = null;
@@ -139,31 +154,28 @@ public sealed class MatchEngine
 
             if (concept.Weight >= 1.8) brandMatched = true;
             var conceptWeight = effectiveWeight * bestAliasStrength * (exactWhole ? 1.25 : 1.0);
-            string reason = $"语义“{matchedAlias}”";
+            string reason = I18nService.Text("MatchSemantic", matchedAlias);
             if (!matchedConceptKeys.Contains(concept.Key)) matchedConceptKeys.Add(concept.Key);
 
             for (int r = 0; r < concept.PreferredIcons.Length; r++)
             {
-                var entry = _catalog.GetByName(concept.PreferredIcons[r]);
-                if (entry == null) continue;
-                int idx = _icons.FindIndex(x => x.Name.Equals(entry.Name, StringComparison.OrdinalIgnoreCase));
-                if (idx < 0) continue;
+                if (!snap.NameToIndex.TryGetValue(concept.PreferredIcons[r], out int idx)) continue;
                 double prefScore = (72 - r * 6) * conceptWeight;
-                if (brandMatched && concept.Weight < 1.8 && !HasBrandAffinity(_icons[idx], matchedConceptKeys))
+                if (brandMatched && concept.Weight < 1.8 && !HasBrandAffinity(icons[idx], matchedConceptKeys))
                     prefScore *= 0.35;
                 AddScore(idx, prefScore, reason);
             }
 
             foreach (var tag in concept.Tags)
             {
-                if (!_tagIndex.TryGetValue(tag.ToLowerInvariant(), out var list)) continue;
+                if (!snap.TagIndex.TryGetValue(tag.ToLowerInvariant(), out var list)) continue;
                 foreach (var idx in list)
                     AddScore(idx, 9.5 * conceptWeight * (brandMatched && concept.Weight < 1.8 ? 0.45 : 1.0), reason);
             }
 
             foreach (var cat in concept.Categories)
             {
-                if (!_categoryIndex.TryGetValue(cat, out var clist)) continue;
+                if (!snap.CategoryIndex.TryGetValue(cat, out var clist)) continue;
                 foreach (var idx in clist)
                     AddScore(idx, 8.0 * conceptWeight * (brandMatched && concept.Weight < 1.8 ? 0.35 : 1.0), reason);
             }
@@ -172,21 +184,22 @@ public sealed class MatchEngine
         foreach (var tok in tokens.Where(t => t.All(c => c < 128)).ToList())
         {
             if (tok.Length < 2 || StopWords.Contains(tok)) continue;
-            if (_tagIndex.TryGetValue(tok, out var tlist))
+            if (snap.TagIndex.TryGetValue(tok, out var tlist))
             {
-                double w = Math.Log(1.0 + (double)_icons.Count / tlist.Count) * 7.5;
+                double w = Math.Log(1.0 + (double)icons.Count / tlist.Count) * 7.5;
                 foreach (var idx in tlist)
-                    AddScore(idx, w, $"标签匹配 {tok}");
+                    AddScore(idx, w, I18nService.Text("MatchTag", tok));
             }
-            if (_nameTokenIndex.TryGetValue(tok, out var nlist))
+            if (snap.NameTokenIndex.TryGetValue(tok, out var nlist))
             {
-                double w = Math.Log(1.0 + (double)_icons.Count / nlist.Count) * 10.0;
+                double w = Math.Log(1.0 + (double)icons.Count / nlist.Count) * 10.0;
                 foreach (var idx in nlist)
-                    AddScore(idx, w, $"名称匹配 {tok}");
+                    AddScore(idx, w, I18nService.Text("MatchName", tok));
             }
         }
 
-        foreach (var rule in _rules)
+        var officialRuleIndices = new HashSet<int>();
+        foreach (var rule in snap.Rules)
         {
             double bestAlias = 0;
             string? matchedAlias = null;
@@ -201,7 +214,7 @@ public sealed class MatchEngine
             if (bestAlias > 0)
             {
                 ruleScore = rule.Weights.FolderName * bestAlias * 0.65;
-                ruleReason = $"官方规则“{matchedAlias}”";
+                ruleReason = I18nService.Text("MatchOfficialRule", matchedAlias);
             }
 
             if (deepSemantic && !string.IsNullOrEmpty(folderPath) && Directory.Exists(folderPath))
@@ -213,7 +226,7 @@ public sealed class MatchEngine
                         if (File.Exists(Path.Combine(folderPath, marker)))
                         {
                             ruleScore += rule.Weights.MarkerFile * 1.2;
-                            ruleReason = $"目录特征文件 {marker}";
+                            ruleReason = I18nService.Text("MatchFeatureFile", marker);
                             break;
                         }
                     }
@@ -230,7 +243,7 @@ public sealed class MatchEngine
                         if (sampled >= 3 && extHits >= Math.Max(2, sampled * 0.5))
                         {
                             ruleScore += rule.Weights.DominantExtension * 1.4;
-                            ruleReason = $"主要文件类型 {rule.Extensions.First()}";
+                            ruleReason = I18nService.Text("MatchFileType", rule.Extensions.First());
                         }
                     }
                 }
@@ -244,38 +257,40 @@ public sealed class MatchEngine
             var touched = new HashSet<int>();
             foreach (var tag in tags)
             {
-                if (!_tagIndex.TryGetValue(tag.ToLowerInvariant(), out var tlist)) continue;
+                if (!snap.TagIndex.TryGetValue(tag.ToLowerInvariant(), out var tlist)) continue;
                 foreach (var idx in tlist)
                 {
-                    AddScore(idx, ruleScore * 0.85, ruleReason ?? "官方规则");
+                    AddScore(idx, ruleScore * 0.85, ruleReason ?? I18nService.Text("SourceOfficialRule"));
                     touched.Add(idx);
+                    officialRuleIndices.Add(idx);
                 }
             }
-            if (_categoryIndex.TryGetValue(rule.Category, out var ruleCats))
+            if (snap.CategoryIndex.TryGetValue(rule.Category, out var ruleCats))
             {
                 foreach (var idx in ruleCats)
                 {
-                    if (!touched.Contains(idx)) AddScore(idx, ruleScore * 0.65, ruleReason ?? "官方规则");
-                    else AddScore(idx, ruleScore * 0.25, ruleReason ?? "官方规则");
+                    if (!touched.Contains(idx)) AddScore(idx, ruleScore * 0.65, ruleReason ?? I18nService.Text("SourceOfficialRule"));
+                    else AddScore(idx, ruleScore * 0.25, ruleReason ?? I18nService.Text("SourceOfficialRule"));
+                    officialRuleIndices.Add(idx);
                 }
             }
         }
 
-        for (int idx = 0; idx < _icons.Count; idx++)
+        for (int idx = 0; idx < icons.Count; idx++)
         {
-            var name = _icons[idx].Name.ToLowerInvariant();
+            var name = snap.LowerNames[idx];
             if (name == nameLower)
-                AddScore(idx, 600, "图标名称完全一致");
+                AddScore(idx, 600, I18nService.Text("MatchExactName"));
             else if (name.Replace("_", "") == nameLower.Replace(" ", ""))
-                AddScore(idx, 220, "图标名称直接对应");
+                AddScore(idx, 220, I18nService.Text("MatchDirectName"));
             else if (tokens.Count > 0 && name == string.Join("_", tokens))
-                AddScore(idx, 260, "名称分词完全匹配");
+                AddScore(idx, 260, I18nService.Text("MatchTokenName"));
 
             if (candidateScores.ContainsKey(idx))
             {
-                if (_icons[idx].Name.EndsWith("-1", StringComparison.Ordinal) && !nameLower.EndsWith("1"))
+                if (icons[idx].Name.EndsWith("-1", StringComparison.Ordinal) && !nameLower.EndsWith("1"))
                     candidateScores[idx] -= 3.5;
-                var catsOfIcon = _icons[idx].Categories;
+                var catsOfIcon = icons[idx].Categories;
                 if (!brandMatched && catsOfIcon != null &&
                     catsOfIcon.Contains("generic", StringComparer.OrdinalIgnoreCase))
                     candidateScores[idx] += 6.0;
@@ -285,24 +300,24 @@ public sealed class MatchEngine
         var results = new List<IconMatchResult>();
         foreach (var kv in candidateScores.OrderByDescending(kv => kv.Value).Take(topN * 2))
         {
-            var icon = _icons[kv.Key];
+            var icon = icons[kv.Key];
             var reasons = candidateReasons.TryGetValue(kv.Key, out var r) ? r : new List<string>();
-            string reason = reasons.Count == 0 ? "语义相关" : string.Join(" · ", reasons.Take(2));
-            string source = reasons.Any(x => x.Contains("官方规则") || x.Contains("特征文件")) ? "官方规则" : "本地语义";
+            string reason = reasons.Count == 0 ? I18nService.Text("MatchSemanticGeneral") : string.Join(" · ", reasons.Take(2));
+            string source = officialRuleIndices.Contains(kv.Key) ? I18nService.Text("SourceOfficialRule") : I18nService.Text("SourceLocalSemantic");
             results.Add(new IconMatchResult(icon, Math.Max(1, kv.Value), reason, source));
         }
 
         results = results.OrderByDescending(r => r.Score)
-            .GroupBy(r => _catalog.GetGroupKey(r.Icon.Name), StringComparer.OrdinalIgnoreCase)
+            .GroupBy(r => snap.GroupKeys.TryGetValue(r.Icon.Name, out var gk) ? gk : r.Icon.Name, StringComparer.OrdinalIgnoreCase)
             .Select(g => g.First())
             .Take(topN).ToList();
 
         if (results.Count == 0)
         {
-            for (int i = 0; i < _fallbackPool.Length; i++)
+            for (int i = 0; i < snap.FallbackPool.Length; i++)
             {
-                var entry = _catalog.GetByName(_fallbackPool[i]);
-                if (entry != null) results.Add(new IconMatchResult(entry, 12 - i, "通用文件夹默认推荐", "通用推荐"));
+                if (!snap.NameToIndex.TryGetValue(snap.FallbackPool[i], out int idx)) continue;
+                results.Add(new IconMatchResult(icons[idx], 12 - i, I18nService.Text("MatchGenericDefault"), I18nService.Text("SourceGeneric")));
             }
         }
 
@@ -326,6 +341,15 @@ public sealed class MatchEngine
         return false;
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Regex> ShortAliasRegexCache = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Regex> WordAliasRegexCache = new();
+
+    private static Regex GetAliasRegex(string alias) =>
+        ShortAliasRegexCache.GetOrAdd(alias, a => new Regex($@"(?<![a-z0-9#+]){Regex.Escape(a)}(?![a-z0-9#+])", RegexOptions.Compiled));
+
+    private static Regex GetWordRegex(string alias) =>
+        WordAliasRegexCache.GetOrAdd(alias, a => new Regex($@"(?<![a-z0-9]){Regex.Escape(a)}(?![a-z0-9])", RegexOptions.Compiled));
+
     private static double GetAliasStrength(string nameLower, List<string> tokens, string alias)
     {
         if (string.IsNullOrWhiteSpace(alias)) return 0;
@@ -338,13 +362,13 @@ public sealed class MatchEngine
         {
             if (alias.Length <= 2)
             {
-                if (Regex.IsMatch(nameLower, $@"(?<![a-z0-9#+]){Regex.Escape(alias)}(?![a-z0-9#+])")) return 1.8;
+                if (GetAliasRegex(alias).IsMatch(nameLower)) return 1.8;
                 return 0;
             }
             if (alias == "cpp" && nameLower.Contains("c#")) return 0;
             if (alias.Length >= 4 && nameLower.Contains(alias, StringComparison.Ordinal))
             {
-                if (Regex.IsMatch(nameLower, $@"(?<![a-z0-9]){Regex.Escape(alias)}(?![a-z0-9])")) return 2.0;
+                if (GetWordRegex(alias).IsMatch(nameLower)) return 2.0;
             }
             return 0;
         }

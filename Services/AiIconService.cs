@@ -34,7 +34,7 @@ public sealed class AiIconService
     {
         if (!IsLlmConfigured)
         {
-            status?.Report("正在使用本地深度语义引擎分析文件夹名称与内容特征…");
+            status?.Report(I18nService.Text("AiStatusLocal"));
             return items.Select(i =>
             {
                 var best = i.Candidates.First();
@@ -42,7 +42,7 @@ public sealed class AiIconService
             }).ToList();
         }
 
-        status?.Report($"正在调用大模型 {_settings.Settings.LlmModel} 进行 AI 精排…");
+        status?.Report(I18nService.Text("AiStatusLlm", _settings.Settings.LlmModel));
         var result = new Dictionary<string, AiChoice>(StringComparer.OrdinalIgnoreCase);
 
         const int batchSize = 20;
@@ -58,7 +58,7 @@ public sealed class AiIconService
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
-                status?.Report($"大模型请求异常（{ex.Message}），已自动回退到本地语义引擎。");
+                status?.Report(I18nService.Text("AiFallback", ex.Message));
                 break;
             }
         }
@@ -74,7 +74,7 @@ public sealed class AiIconService
             {
                 var best = item.Candidates.FirstOrDefault();
                 if (best != null)
-                    output.Add(new AiChoice(item.Path, best.Icon.Name, best.Reason + "（本地回退）", "本地语义"));
+                    output.Add(new AiChoice(item.Path, best.Icon.Name, I18nService.Text("AiLocalFallbackReason", best.Reason), I18nService.Text("SourceLocalSemantic")));
             }
         }
         return output;
@@ -88,14 +88,12 @@ public sealed class AiIconService
         for (int i = 0; i < batch.Count; i++)
         {
             var item = batch[i];
-            sb.AppendLine($"[{i}] 文件夹名：\"{item.Name}\"  候选图标：");
+            sb.AppendLine(I18nService.Text("AiPromptHeader", i, item.Name));
             foreach (var c in item.Candidates.Take(14))
-                sb.AppendLine($"    - {c.Icon.Name} (标签: {string.Join(",", (c.Icon.Tags ?? new List<string>()).Take(5))})");
+                sb.AppendLine(I18nService.Text("AiPromptTag", c.Icon.Name, string.Join(",", (c.Icon.Tags ?? new List<string>()).Take(5))));
         }
 
-        string systemPrompt = "你是 Windows 文件夹图标匹配专家。为每个文件夹从给定的候选图标中挑选最贴切的一个图标。" +
-            "优先匹配名称含义、品牌或用途，文件夹名含糊时可参考候选标签。只能使用候选列表中出现的图标名称。" +
-            "严格返回 JSON 对象，格式为 {\"choices\":[{\"index\":0,\"icon\":\"图标名称\",\"reason\":\"简短中文理由\"}]}，不要输出多余文字。";
+        string systemPrompt = I18nService.Text("AiSystemPrompt");
 
         string userPrompt = sb.ToString();
         string baseUrl = _settings.Settings.LlmBaseUrl.TrimEnd('/');
@@ -104,13 +102,13 @@ public sealed class AiIconService
 
         string responseText = await SendRequestAsync(url, systemPrompt, userPrompt, true, ct)
             ?? await SendRequestAsync(url, systemPrompt, userPrompt, false, ct)
-            ?? throw new InvalidOperationException("大模型无响应");
+            ?? throw new InvalidOperationException(I18nService.Text("AiNoResponse"));
 
         using var doc = JsonDocument.Parse(responseText);
         string content = doc.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString() ?? "";
         int s = content.IndexOf('{');
         int e = content.LastIndexOf('}');
-        if (s < 0 || e <= s) throw new InvalidOperationException("大模型返回内容不是有效 JSON");
+        if (s < 0 || e <= s) throw new InvalidOperationException(I18nService.Text("AiInvalidJson"));
 
         var list = new List<AiChoice>();
         using var contentDoc = JsonDocument.Parse(content[s..(e + 1)]);
@@ -120,9 +118,9 @@ public sealed class AiIconService
             {
                 int idx = el.TryGetProperty("index", out var idxProp) && idxProp.TryGetInt32(out var v) ? v : -1;
                 string iconName = el.TryGetProperty("icon", out var iconProp) ? iconProp.GetString() ?? "" : "";
-                string reason = el.TryGetProperty("reason", out var rProp) ? rProp.GetString() ?? "AI 语义匹配" : "AI 语义匹配";
+                string reason = el.TryGetProperty("reason", out var rProp) ? rProp.GetString() ?? I18nService.Text("AiDefaultReason") : I18nService.Text("AiDefaultReason");
                 if (idx >= 0 && idx < batch.Count && !string.IsNullOrWhiteSpace(iconName))
-                    list.Add(new AiChoice(batch[idx].Path, iconName, reason, "AI 大模型"));
+                    list.Add(new AiChoice(batch[idx].Path, iconName, reason, I18nService.Text("AiSource")));
             }
         }
         return list;
@@ -154,7 +152,7 @@ public sealed class AiIconService
     public async Task<(bool Ok, string Message)> TestConnectionAsync(CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(_settings.Settings.GetLlmApiKey()))
-            return (false, "请先填写 API Key。");
+            return (false, I18nService.Text("AiKeyRequired"));
         try
         {
             string baseUrl = _settings.Settings.LlmBaseUrl.TrimEnd('/');
@@ -163,14 +161,14 @@ public sealed class AiIconService
             string sys = "You are a test assistant. Reply with strict JSON.";
             string usr = "{\"ok\":true}";
             var res = await SendRequestAsync(url, sys, usr, true, ct) ?? await SendRequestAsync(url, sys, usr, false, ct);
-            if (res == null) return (false, "连接失败或服务返回错误，请检查接口地址与模型名称。");
+            if (res == null) return (false, I18nService.Text("AiTestFailed"));
             using var doc = JsonDocument.Parse(res);
             var content = doc.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString();
-            return (true, $"连接成功！模型回复：{(content?.Length > 60 ? content[..60] : content)}");
+            return (true, I18nService.Text("AiTestSuccess", content?.Length > 60 ? content[..60] : content));
         }
         catch (Exception ex)
         {
-            return (false, "测试失败：" + ex.Message);
+            return (false, I18nService.Text("AiTestError", ex.Message));
         }
     }
 }

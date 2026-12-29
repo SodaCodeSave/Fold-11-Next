@@ -13,25 +13,43 @@ public partial class App : Application
     {
         UnhandledException += App_UnhandledException;
         AppDomain.CurrentDomain.UnhandledException += (_, e) => WriteCrash("Domain", e.ExceptionObject as Exception);
-        TaskScheduler.UnobservedTaskException += (_, e) => WriteCrash("Task", e.Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            WriteCrash("Task", e.Exception);
+            e.SetObserved();
+        };
         InitializeComponent();
     }
 
     private void App_UnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
     {
-        WriteCrash("XAML", e.Exception);
+        string logPath = WriteCrash("XAML", e.Exception);
+        ShowCrashDialog(e.Exception, logPath);
         e.Handled = false;
     }
 
-    public static void WriteCrash(string source, Exception? ex)
+    private static void ShowCrashDialog(Exception? ex, string logPath)
     {
         try
         {
+            string message = I18nService.Text("CrashMessage", logPath, ex?.Message ?? string.Empty);
+            Helpers.Win32Interop.MessageBox(IntPtr.Zero, message, "Fold 11 Next", 0x10);
+        }
+        catch
+        {
+        }
+    }
+
+    public static string WriteCrash(string source, Exception? ex)
+    {
+        string logPath = Path.Combine(AppPaths.Root, "crash.log");
+        try
+        {
             AppPaths.EnsureDirectories();
-            File.AppendAllText(Path.Combine(AppPaths.Root, "crash.log"),
-                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {source}: {ex}\n\n");
+            File.AppendAllText(logPath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {source}: {ex}\n\n");
         }
         catch { }
+        return logPath;
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
@@ -40,6 +58,7 @@ public partial class App : Application
 
         var settingsSvc = new SettingsService();
         settingsSvc.Load();
+        I18nService.Instance.Initialize(settingsSvc.Settings.Language);
 
         var catalog = new IconCatalogService();
         catalog.Load();

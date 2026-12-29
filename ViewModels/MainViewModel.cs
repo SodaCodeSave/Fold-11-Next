@@ -11,6 +11,9 @@ namespace Fold11Next.ViewModels;
 
 public partial class MainViewModel : ObservableObject
 {
+    public I18nService I18n => I18nService.Instance;
+    private static string L(string key, params object[] args) => I18nService.Text(key, args);
+
     private readonly DispatcherQueue _dispatcher;
     private readonly SemaphoreSlim _operationGate = new(1, 1);
     private CancellationTokenSource _libraryCts = new();
@@ -48,12 +51,12 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _hasSelection;
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private bool _isGridView = true;
-    [ObservableProperty] private string _summaryText = "将文件夹拖入窗口即可自动匹配图标";
-    [ObservableProperty] private string _statusMessage = "就绪";
+    [ObservableProperty] private string _summaryText = L("SummaryDropHint");
+    [ObservableProperty] private string _statusMessage = L("StatusReady");
     [ObservableProperty] private string _selectionTitle = string.Empty;
     [ObservableProperty] private string _selectionPath = string.Empty;
     [ObservableProperty] private string _selectionDetail = string.Empty;
-    [ObservableProperty] private string _selectionHintText = "尚未选中文件夹：请先到“文件夹”页选中目标文件夹，再回到这里点击图标应用。";
+    [ObservableProperty] private string _selectionHintText = L("SelectionHintNone");
     [ObservableProperty] private string _miniLibrarySearchText = string.Empty;
 
     public bool IsAiConfigured => Ai.IsLlmConfigured;
@@ -62,7 +65,7 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty] private bool _isContextMenuEnabled;
     [ObservableProperty] private bool _autoWatchEnabled;
-    [ObservableProperty] private string _watchStatusText = "未启用目录监控。";
+    [ObservableProperty] private string _watchStatusText = L("WatchStatusOff");
     [ObservableProperty] private Microsoft.UI.Xaml.Media.ImageSource? _selectedPreview;
     [ObservableProperty] private bool _hasIconVariants;
     [ObservableProperty] private string _variantCountText = string.Empty;
@@ -96,6 +99,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _prefetchStatusText = string.Empty;
 
     [ObservableProperty] private int _themeIndex;
+    [ObservableProperty] private int _languageIndex;
 
     public MainViewModel(SettingsService settingsSvc, IconCatalogService catalog, IconCacheService cache,
         FolderIconService folderIcons, MatchEngine matcher, AiIconService ai)
@@ -124,6 +128,11 @@ public partial class MainViewModel : ObservableObject
         LlmBaseUrl = SettingsSvc.Settings.LlmBaseUrl;
         LlmModel = SettingsSvc.Settings.LlmModel;
         ThemeIndex = SettingsSvc.Settings.Theme switch { "Dark" => 1, "System" => 2, _ => 0 };
+        _languageIndex = SettingsSvc.Settings.Language switch
+        {
+            "en-US" => 1, "id-ID" => 2, "zh-CN" => 3, _ => 0
+        };
+        I18nService.Instance.PropertyChanged += OnLanguageChanged;
 
         foreach (var c in Catalog.GetCategoryChoices()) CategoryOptions.Add(c);
         RefreshCacheStats();
@@ -147,7 +156,7 @@ public partial class MainViewModel : ObservableObject
         if (value == SettingsSvc.Settings.RecursionDepth) return;
         SettingsSvc.Settings.RecursionDepth = value;
         SettingsSvc.SaveSettings();
-        _ = ApplyRecursionDepthAsync();
+        Forget(ApplyRecursionDepthAsync());
     }
 
     partial void OnAutoMatchOnImportChanged(bool value)
@@ -187,7 +196,7 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnMiniLibrarySearchTextChanged(string value)
     {
-        _ = RefreshMiniLibraryAsync();
+        Forget(RefreshMiniLibraryAsync());
     }
 
     partial void OnIsContextMenuEnabledChanged(bool value)
@@ -195,13 +204,13 @@ public partial class MainViewModel : ObservableObject
         try
         {
             ContextMenu.SetEnabled(value);
-            ShowInfo(value ? "右键菜单已启用" : "右键菜单已关闭",
-                value ? "在文件夹上右键点击“显示更多选项”（或按 Shift+F10）即可看到 Fold 11 Next 菜单项。" : "资源管理器右键菜单项已移除。",
+            ShowInfo(L(value ? "ContextMenuEnabledTitle" : "ContextMenuDisabledTitle"),
+                L(value ? "ContextMenuEnabledMsg" : "ContextMenuDisabledMsg"),
                 InfoBarSeverity.Success);
         }
         catch (Exception ex)
         {
-            ShowInfo("设置失败", ex.Message, InfoBarSeverity.Error);
+            ShowInfo(L("CommonSettingsFailed"), ex.Message, InfoBarSeverity.Error);
         }
     }
 
@@ -223,6 +232,36 @@ public partial class MainViewModel : ObservableObject
 
     public event EventHandler<string>? ThemeChanged;
 
+    partial void OnLanguageIndexChanged(int value)
+    {
+        string code = value switch { 1 => "en-US", 2 => "id-ID", 3 => "zh-CN", _ => "auto" };
+        if (SettingsSvc.Settings.Language == code) return;
+        SettingsSvc.Settings.Language = code;
+        SettingsSvc.SaveSettings();
+        I18nService.Instance.SetLanguage(code);
+    }
+
+    private void OnLanguageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        Catalog.RefreshCategoryNames();
+        if (ContextMenu.IsEnabled())
+        {
+            try { ContextMenu.SetEnabled(true); } catch { }
+        }
+        IsInfoBarOpen = false;
+        UpdateSummary();
+        UpdateAiHint();
+        RefreshWatchStatusText();
+        RefreshCacheStats();
+        OnSelectionChanged(SelectedFolders.ToList());
+        foreach (var item in FolderItems) item.RefreshLocalization();
+        foreach (var item in RecommendedIcons) item.RefreshLocalization();
+        foreach (var item in CurrentIconVariants) item.RefreshLocalization();
+        foreach (var group in MiniLibraryGroups) group.RefreshLocalization();
+        foreach (var group in LibraryGroups) group.RefreshLocalization();
+        OnPropertyChanged(string.Empty);
+    }
+
     public void SaveLlmApiKeyFromPassword(string key)
     {
         SettingsSvc.Settings.SetLlmApiKey(key);
@@ -235,10 +274,10 @@ public partial class MainViewModel : ObservableObject
     {
         bool hasKey = !string.IsNullOrWhiteSpace(SettingsSvc.Settings.GetLlmApiKey());
         AiModeHint = (LlmEnabled && hasKey)
-            ? $"已启用大模型精排：{LlmModel}（未命中时自动回退本地语义）"
+            ? L("AiHintEnabled", LlmModel)
             : hasKey
-                ? "API Key 已保存；开启上方开关后即可使用大模型 AI 精排。"
-                : "未配置大模型 Key：AI 智能选图标将使用内置本地深度语义引擎（名称同义词 + 标签向量 + 目录特征分析），完全免费离线可用。";
+                ? L("AiHintKeySaved")
+                : L("AiHintNoKey");
     }
 
     public async Task ImportFoldersAsync(IEnumerable<string> paths)
@@ -262,20 +301,20 @@ public partial class MainViewModel : ObservableObject
 
         if (newItems.Count == 0)
         {
-            if (valid.Count > 0) ShowInfo("提示", "所选文件夹已在列表中。", InfoBarSeverity.Informational);
+            if (valid.Count > 0) ShowInfo(L("CommonHint"), L("InfoAlreadyInListTitle"), InfoBarSeverity.Informational);
             return;
         }
 
-        foreach (var item in newItems) _ = LoadFolderPreviewAsync(item);
+        foreach (var item in newItems) Forget(LoadFolderPreviewAsync(item));
 
         if (AutoMatchOnImport)
         {
-            await RunBatchAsync(newItems, useAi: false, silent: false, sourceLabel: "导入自动匹配");
+            await RunBatchAsync(newItems, useAi: false, silent: false, sourceLabel: L("UndoImportAutoMatch"));
         }
         else
         {
             foreach (var item in newItems) RefreshFolderCurrentPreview(item);
-            ShowInfo("已导入", $"已添加 {newItems.Count} 个文件夹，点击“一键自动匹配”开始更换图标。", InfoBarSeverity.Success);
+            ShowInfo(L("InfoImportedTitle"), L("InfoImportedMsg", newItems.Count), InfoBarSeverity.Success);
         }
     }
 
@@ -395,7 +434,7 @@ public partial class MainViewModel : ObservableObject
         UpdateSummary();
 
         if (added.Count > 0 && AutoMatchOnImport)
-            await RunBatchAsync(added, useAi: false, silent: false, sourceLabel: $"递归至 {RecursionDepth} 层");
+            await RunBatchAsync(added, useAi: false, silent: false, sourceLabel: L("UndoRecurseDepth", RecursionDepth));
     }
 
     public void RefreshFolderCurrentPreview(FolderItemViewModel item)
@@ -407,10 +446,10 @@ public partial class MainViewModel : ObservableObject
             item.AppliedIconName = name;
             item.IsApplied = true;
             item.IsMatched = true;
-            item.StatusText = "已应用图标";
+            item.StatusText = L("StatusAppliedIcon");
             if (!string.IsNullOrEmpty(name)) SettingsSvc.Session.AppliedIcons.TryAdd(item.Path, name);
         }
-        _ = LoadFolderPreviewAsync(item);
+        Forget(LoadFolderPreviewAsync(item));
     }
 
     private async Task LoadFolderPreviewAsync(FolderItemViewModel item)
@@ -448,8 +487,8 @@ public partial class MainViewModel : ObservableObject
         int applied = FolderItems.Count(f => f.IsApplied);
         HasFolders = total > 0;
         SummaryText = total == 0
-            ? "将文件夹拖入窗口即可自动匹配图标"
-            : $"共 {total} 个文件夹（{roots} 个主文件夹） · 已设置图标 {applied} 个";
+            ? L("SummaryDropHint")
+            : L("SummaryWithFolders", total, roots, applied);
     }
 
     public void OnSelectionChanged(IList<FolderItemViewModel> selected)
@@ -458,8 +497,8 @@ public partial class MainViewModel : ObservableObject
         foreach (var s in selected) SelectedFolders.Add(s);
         HasSelection = SelectedFolders.Count > 0;
         SelectionHintText = SelectedFolders.Count > 0
-            ? $"已选中 {SelectedFolders.Count} 个文件夹，点击任意图标即可应用到这些文件夹（已自动下载并缓存）。"
-            : "尚未选中文件夹：请先到“文件夹”页选中目标文件夹，再回到这里点击图标应用。";
+            ? L("SelectionHintSome", SelectedFolders.Count)
+            : L("SelectionHintNone");
 
         if (!HasSelection)
         {
@@ -476,13 +515,13 @@ public partial class MainViewModel : ObservableObject
 
         var primary = SelectedFolders[0];
         SelectedPreview = primary.IconPreview;
-        SelectionTitle = SelectedFolders.Count == 1 ? primary.Name : $"已选中 {SelectedFolders.Count} 个文件夹";
+        SelectionTitle = SelectedFolders.Count == 1 ? primary.Name : L("SelectionTitleMultiple", SelectedFolders.Count);
         SelectionPath = SelectedFolders.Count == 1 ? primary.Path : string.Join("\n", SelectedFolders.Take(4).Select(x => x.Path));
         SelectionDetail = string.IsNullOrEmpty(primary.AppliedIconName)
-            ? "当前使用默认图标，可从下方推荐图标中点击更换"
-            : $"当前图标：{primary.AppliedIconName}";
-        _ = LoadRecommendationsAsync(primary);
-        _ = LoadCurrentVariantsAsync(primary);
+            ? L("SelectionDetailDefault")
+            : L("SelectionDetailCurrent", primary.AppliedIconName);
+        Forget(LoadRecommendationsAsync(primary));
+        Forget(LoadCurrentVariantsAsync(primary));
     }
 
 
@@ -508,8 +547,8 @@ public partial class MainViewModel : ObservableObject
         }
         HasIconVariants = CurrentIconVariants.Count > 0;
         VariantCountText = CurrentIconVariants.Count > 1
-            ? $"当前 {currentName} · 共 {CurrentIconVariants.Count} 款可切换"
-            : $"当前 {currentName}（仅此一款）";
+            ? L("VariantCountMulti", currentName, CurrentIconVariants.Count)
+            : L("VariantCountSingle", currentName);
 
         var snapshot = CurrentIconVariants.ToList();
         using var sem = new SemaphoreSlim(6, 6);
@@ -533,14 +572,14 @@ public partial class MainViewModel : ObservableObject
 
         var primary = list[0];
         if (string.IsNullOrEmpty(primary.AppliedIconName))
-            await RunBatchAsync(new List<FolderItemViewModel> { primary }, useAi: false, silent: true, sourceLabel: "先匹配图标");
+            await RunBatchAsync(new List<FolderItemViewModel> { primary }, useAi: false, silent: true, sourceLabel: L("UndoMatchFirst"));
 
         string currentName = primary.AppliedIconName;
         if (string.IsNullOrEmpty(currentName)) return;
         var variants = Catalog.GetVariantsFor(currentName);
         if (variants.Count <= 1)
         {
-            ShowInfo("没有更多变体", $"图标 {currentName} 在图标库中没有其他配色/样式变体。", InfoBarSeverity.Informational);
+            ShowInfo(L("NoMoreVariantsTitle"), L("NoMoreVariantsMsg", currentName), InfoBarSeverity.Informational);
             return;
         }
 
@@ -582,17 +621,17 @@ public partial class MainViewModel : ObservableObject
         var items = (target ?? FolderItems).ToList();
         if (items.Count == 0)
         {
-            ShowInfo("提示", "请先拖入或添加文件夹。", InfoBarSeverity.Warning);
+            ShowInfo(L("CommonHint"), L("BatchNoFoldersMsg"), InfoBarSeverity.Warning);
             return Task.CompletedTask;
         }
-        return RunBatchAsync(items, useAi, silent: false, sourceLabel: useAi ? "AI 智能选图标" : "一键自动匹配");
+        return RunBatchAsync(items, useAi, silent: false, sourceLabel: L(useAi ? "SourceAiMatch" : "SourceAutoMatch"));
     }
 
     private async Task RunBatchAsync(List<FolderItemViewModel> items, bool useAi, bool silent, string sourceLabel)
     {
         if (!await _operationGate.WaitAsync(0))
         {
-            ShowInfo("正在处理中", "上一批图标任务正在执行，请稍候。", InfoBarSeverity.Informational);
+            ShowInfo(L("CommonBusy"), L("BusyPreviousTask"), InfoBarSeverity.Informational);
             return;
         }
 
@@ -606,7 +645,7 @@ public partial class MainViewModel : ObservableObject
             foreach (var it in items)
             {
                 it.IsBusy = true;
-                it.StatusText = "分析匹配中…";
+                it.StatusText = L("StatusAnalyzing");
             }
 
             var matchMap = new Dictionary<string, List<IconMatchResult>>(StringComparer.OrdinalIgnoreCase);
@@ -638,7 +677,7 @@ public partial class MainViewModel : ObservableObject
             foreach (var item in items)
             {
                 ProgressValue = processed;
-                ProgressText = $"正在处理 ({processed + 1}/{items.Count})：{item.Name}";
+                ProgressText = L("ProgressProcessing", processed + 1, items.Count, item.Name);
 
                 try
                 {
@@ -660,7 +699,7 @@ public partial class MainViewModel : ObservableObject
                     else
                     {
                         failed++;
-                        item.StatusText = "未匹配到图标";
+                        item.StatusText = L("StatusNoMatch");
                         processed++;
                         continue;
                     }
@@ -669,7 +708,7 @@ public partial class MainViewModel : ObservableObject
                     if (entry == null)
                     {
                         failed++;
-                        item.StatusText = "图标不存在";
+                        item.StatusText = L("StatusIconMissing");
                         processed++;
                         continue;
                     }
@@ -680,7 +719,7 @@ public partial class MainViewModel : ObservableObject
                     string icoPath = cachedPath ?? await Cache.EnsureIconAsync(entry);
 
                     item.IsBusy = true;
-                    item.StatusText = "正在写入图标…";
+                    item.StatusText = L("StatusWritingIcon");
                     string pathCopy = item.Path;
                     await Task.Run(() => FolderIcons.ApplyIcon(pathCopy, icoPath));
 
@@ -689,17 +728,17 @@ public partial class MainViewModel : ObservableObject
                     item.MatchReason = reason;
                     item.IsMatched = true;
                     item.IsApplied = true;
-                    item.StatusText = $"{source} · 已应用";
+                    item.StatusText = L("StatusAppliedWithSource", source);
                     SettingsSvc.Session.AppliedIcons[item.Path] = entry.Name;
-                    _ = LoadFolderPreviewAsync(item);
+                    Forget(LoadFolderPreviewAsync(item));
                     success++;
                 }
                 catch (Exception ex)
                 {
                     failed++;
-                    item.StatusText = ex is UnauthorizedAccessException ? "无写入权限" : "设置失败";
+                    item.StatusText = L(ex is UnauthorizedAccessException ? "StatusNoWritePermission" : "CommonSettingsFailed");
                     item.MatchReason = ex.Message;
-                    _ = LoadFolderPreviewAsync(item);
+                    Forget(LoadFolderPreviewAsync(item));
                 }
                 finally
                 {
@@ -715,12 +754,12 @@ public partial class MainViewModel : ObservableObject
             RefreshCacheStats();
             UpdateSummary();
             if (SelectedFolders.Count > 0) OnSelectionChanged(SelectedFolders.ToList());
-            StatusMessage = $"完成：成功 {success} 个" + (failed > 0 ? $"，失败 {failed} 个" : "");
+            StatusMessage = L("StatusCompleteSuccess", success) + (failed > 0 ? L("StatusCompleteFailed", failed) : "");
             if (!silent)
             {
-                string detail = $"成功 {success} 个文件夹（缓存命中 {cacheHits} 次，新下载 {downloads} 个图标）" +
-                    (failed > 0 ? $"。{failed} 个未成功（可在详情中查看原因）。" : "。资源管理器图标已刷新。");
-                ShowInfo(sourceLabel + "完成", detail, failed > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
+                string detail = L("BatchDoneDetail", success, cacheHits, downloads) +
+                    (failed > 0 ? L("BatchDoneWithFailures", failed) : L("BatchDoneExplorerRefreshed"));
+                ShowInfo(L("BatchDoneTitle", sourceLabel), detail, failed > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
             }
         }
         finally
@@ -737,15 +776,15 @@ public partial class MainViewModel : ObservableObject
         var list = (targets ?? (SelectedFolders.Count > 0 ? SelectedFolders : new List<FolderItemViewModel>())).ToList();
         if (list.Count == 0)
         {
-            ShowInfo("未选择文件夹", "请先在“文件夹”页选中一个或多个文件夹，再来图标库点击应用图标。", InfoBarSeverity.Warning);
+            ShowInfo(L("NoFolderSelectedTitle"), L("NoFolderSelectedMsg"), InfoBarSeverity.Warning);
             return;
         }
 
-        CaptureUndo(list.Select(i => i.Path), $"应用图标 {icon.DisplayName}");
+        CaptureUndo(list.Select(i => i.Path), L("UndoApplyIcon", icon.DisplayName));
         IsBusy = true;
         try
         {
-            foreach (var vm in list) { vm.IsBusy = true; vm.StatusText = "正在应用图标…"; }
+            foreach (var vm in list) { vm.IsBusy = true; vm.StatusText = L("StatusApplying"); }
             string icoPath = await Cache.EnsureIconAsync(icon);
             foreach (var vm in list)
             {
@@ -754,12 +793,12 @@ public partial class MainViewModel : ObservableObject
                     await Task.Run(() => FolderIcons.ApplyIcon(vm.Path, icoPath));
                     vm.AppliedIconName = icon.Name;
                     vm.MatchedIconName = icon.Name;
-                    vm.MatchReason = "手动选择图标";
+                    vm.MatchReason = L("ReasonManualPick");
                     vm.IsMatched = true;
                     vm.IsApplied = true;
-                    vm.StatusText = $"已应用 · {icon.Name}";
+                    vm.StatusText = L("StatusAppliedIconName", icon.Name);
                     SettingsSvc.Session.AppliedIcons[vm.Path] = icon.Name;
-                    _ = LoadFolderPreviewAsync(vm);
+                    Forget(LoadFolderPreviewAsync(vm));
                 }
                 finally { vm.IsBusy = false; }
             }
@@ -767,7 +806,7 @@ public partial class MainViewModel : ObservableObject
             await Task.Run(() => FolderIcons.RefreshExplorerIcons());
             RefreshCacheStats();
             UpdateSummary();
-            ShowInfo("图标已应用", $"已将“{icon.Name}”应用到 {list.Count} 个文件夹。", InfoBarSeverity.Success);
+            ShowInfo(L("IconAppliedTitle"), L("IconAppliedMsg", icon.Name, list.Count), InfoBarSeverity.Success);
             OnSelectionChanged(list);
         }
         finally { IsBusy = false; }
@@ -782,7 +821,7 @@ public partial class MainViewModel : ObservableObject
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var f in FolderItems) paths.Add(f.Path);
             foreach (var p in SettingsSvc.Session.AppliedIcons.Keys) paths.Add(p);
-            CaptureUndo(paths, "清空恢复默认");
+            CaptureUndo(paths, L("UndoResetAll"));
 
             int restored = 0, failed = 0;
             IsProgressVisible = true;
@@ -810,14 +849,14 @@ public partial class MainViewModel : ObservableObject
                 item.IsApplied = false;
                 item.IsMatched = false;
                 item.MatchReason = string.Empty;
-                item.StatusText = "已恢复默认";
-                _ = LoadFolderPreviewAsync(item);
+                item.StatusText = L("StatusResetDefault");
+                Forget(LoadFolderPreviewAsync(item));
             }
 
             await Task.Run(() => FolderIcons.RefreshExplorerIcons());
             RefreshCacheStats();
             UpdateSummary();
-            ShowInfo("已恢复默认图标", $"已清理 {restored} 个文件夹的自定义图标设置" + (failed > 0 ? $"，{failed} 个失败（可能文件夹已移动或删除）。" : "。"),
+            ShowInfo(L("ResetAllTitle"), L("ResetAllMsg", restored) + (failed > 0 ? L("ResetAllFailures", failed) : L("UndoDoneEnd")),
                 failed > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
         }
         finally
@@ -831,7 +870,7 @@ public partial class MainViewModel : ObservableObject
     {
         if (SelectedFolders.Count == 0) return;
         var targets = SelectedFolders.ToList();
-        CaptureUndo(targets.Select(t => t.Path), "恢复选中项默认图标");
+        CaptureUndo(targets.Select(t => t.Path), L("UndoResetSelected"));
         IsBusy = true;
         try
         {
@@ -842,14 +881,14 @@ public partial class MainViewModel : ObservableObject
                 SettingsSvc.Session.AppliedIcons.Remove(p);
                 item.AppliedIconName = string.Empty;
                 item.IsApplied = false;
-                item.StatusText = "已恢复默认";
-                _ = LoadFolderPreviewAsync(item);
+                item.StatusText = L("StatusResetDefault");
+                Forget(LoadFolderPreviewAsync(item));
             }
             SettingsSvc.SaveSession();
             await Task.Run(() => FolderIcons.RefreshExplorerIcons());
             UpdateSummary();
             OnSelectionChanged(targets);
-            ShowInfo("已恢复默认", $"已恢复 {targets.Count} 个文件夹的默认图标。", InfoBarSeverity.Success);
+            ShowInfo(L("StatusResetDefault"), L("ResetSelectedMsg", targets.Count), InfoBarSeverity.Success);
         }
         finally { IsBusy = false; }
     }
@@ -865,8 +904,8 @@ public partial class MainViewModel : ObservableObject
     private void RefreshWatchStatusText()
     {
         WatchStatusText = AutoWatchEnabled
-            ? $"正在监控 {WatchFolderList.Count} 个目录，新建或重命名子文件夹会自动匹配换图标。"
-            : "未启用目录监控。";
+            ? L("WatchStatusOn", WatchFolderList.Count)
+            : L("WatchStatusOff");
     }
 
     public void InitializeWatcher() => RefreshWatcherConfig();
@@ -907,7 +946,7 @@ public partial class MainViewModel : ObservableObject
             foreach (var p in paths) _watchQueue.Enqueue(p);
         }
         if (Interlocked.CompareExchange(ref _watchProcessing, 1, 0) != 0) return;
-        _ = Task.Run(ProcessWatchQueueAsync);
+        Forget(Task.Run(ProcessWatchQueueAsync));
     }
 
     private async Task ProcessWatchQueueAsync()
@@ -945,7 +984,7 @@ public partial class MainViewModel : ObservableObject
                         SettingsSvc.Session.AppliedIcons[d] = icon.Name;
                         SettingsSvc.SaveSession();
                         _dispatcher.TryEnqueue(() =>
-                            ShowInfo("监控自动换图标", $"已为“{name}”应用图标 {icon.DisplayName}。", InfoBarSeverity.Success));
+                            ShowInfo(L("WatchAutoApplyTitle"), L("WatchAutoApplyMsg", name, icon.DisplayName), InfoBarSeverity.Success));
                     }
                     catch
                     {
@@ -969,15 +1008,15 @@ public partial class MainViewModel : ObservableObject
 
         if (entries.Count == 0)
         {
-            ShowInfo("未导入图标", "请选择有效的图标图片（支持 .ico / .png / .jpg / .bmp）。", InfoBarSeverity.Warning);
+            ShowInfo(L("ImportCustomNoImageTitle"), L("ImportCustomNoImageMsg"), InfoBarSeverity.Warning);
             return;
         }
 
         if (SelectedFolders.Count > 0)
             await ApplySpecificIconAsync(entries[0]);
 
-        ShowInfo("本地图标已导入", $"已导入 {entries.Count} 个自定义图标到本地库（图标库“自定义图标”分类可直接找到）" +
-            (SelectedFolders.Count > 0 ? $"，并已应用到当前选中的 {SelectedFolders.Count} 个文件夹。" : "，选中文件夹后点击图标即可应用。"),
+        ShowInfo(L("ImportCustomTitle"), L("ImportCustomMsg", entries.Count) +
+            (SelectedFolders.Count > 0 ? L("ImportCustomApplied", SelectedFolders.Count) : L("ImportCustomReady")),
             InfoBarSeverity.Success);
     }
 
@@ -985,19 +1024,19 @@ public partial class MainViewModel : ObservableObject
     {
         if (SelectedFolders.Count == 0)
         {
-            ShowInfo("请先选择文件夹", "先在列表中选中要染色的文件夹，再点击颜色色板。", InfoBarSeverity.Warning);
+            ShowInfo(L("TintSelectFolderTitle"), L("TintSelectFolderMsg"), InfoBarSeverity.Warning);
             return;
         }
         var targets = SelectedFolders.ToList();
         if (targets.Any(t => string.IsNullOrEmpty(t.AppliedIconName)))
-            await RunBatchAsync(targets.Where(t => string.IsNullOrEmpty(t.AppliedIconName)).ToList(), false, true, "染色前先匹配图标");
+            await RunBatchAsync(targets.Where(t => string.IsNullOrEmpty(t.AppliedIconName)).ToList(), false, true, L("UndoTintMatch"));
 
         var primary = targets[0];
         string baseName = StripHueSuffix(string.IsNullOrEmpty(primary.AppliedIconName) ? primary.MatchedIconName : primary.AppliedIconName);
         var baseIcon = Catalog.GetByName(baseName);
         if (baseIcon == null)
         {
-            ShowInfo("未找到基础图标", "该图标不在图标库中，暂不支持染色。", InfoBarSeverity.Warning);
+            ShowInfo(L("TintBaseMissingTitle"), L("TintBaseMissingMsg"), InfoBarSeverity.Warning);
             return;
         }
 
@@ -1007,13 +1046,13 @@ public partial class MainViewModel : ObservableObject
             await ApplySpecificIconAsync(tinted, targets);
             foreach (var t in targets)
             {
-                t.MatchReason = hueDegrees == 0 ? "恢复原始配色" : $"自定义染色（色相偏移 {hueDegrees}°）";
-                t.StatusText = $"已染色 · {tinted.DisplayName}";
+                t.MatchReason = hueDegrees == 0 ? L("ReasonTintRestore") : L("ReasonTintCustom", hueDegrees);
+                t.StatusText = L("StatusTinted", tinted.DisplayName);
             }
         }
         catch (Exception ex)
         {
-            ShowInfo("染色失败", ex.Message, InfoBarSeverity.Error);
+            ShowInfo(L("TintFailed"), ex.Message, InfoBarSeverity.Error);
         }
     }
 
@@ -1050,12 +1089,12 @@ public partial class MainViewModel : ObservableObject
     {
         if (IsBusy)
         {
-            ShowInfo("正在处理中", "当前批量任务执行中，完成后再按 Ctrl+Z 撤销。", InfoBarSeverity.Informational);
+            ShowInfo(L("CommonBusy"), L("UndoBusyMsg"), InfoBarSeverity.Informational);
             return;
         }
         if (_undoStack.Count == 0)
         {
-            ShowInfo("无可撤销操作", "当前没有可撤销的图标更改（Ctrl+Z 可撤销批量匹配、换图标、染色或恢复默认）。", InfoBarSeverity.Informational);
+            ShowInfo(L("UndoNothingTitle"), L("UndoNothingMsg"), InfoBarSeverity.Informational);
             return;
         }
 
@@ -1069,6 +1108,7 @@ public partial class MainViewModel : ObservableObject
                 try
                 {
                     string pathCopy = snap.FolderPath;
+                    string restoredName = snap.PreviousIconName ?? string.Empty;
                     if (!string.IsNullOrEmpty(snap.PreviousIcoFilePath) && File.Exists(snap.PreviousIcoFilePath))
                     {
                         string icoPath = snap.PreviousIcoFilePath;
@@ -1079,6 +1119,7 @@ public partial class MainViewModel : ObservableObject
                             string stablePath = Path.Combine(AppPaths.IconStoreDir, stableName);
                             if (!File.Exists(stablePath)) File.Copy(icoPath, stablePath);
                             icoPath = stablePath;
+                            restoredName = Path.GetFileNameWithoutExtension(stablePath);
                         }
                         await Task.Run(() => FolderIcons.ApplyIcon(pathCopy, icoPath));
                     }
@@ -1091,13 +1132,13 @@ public partial class MainViewModel : ObservableObject
                     var item = FolderItems.FirstOrDefault(f => f.Path.Equals(snap.FolderPath, StringComparison.OrdinalIgnoreCase));
                     if (item != null)
                     {
-                        item.AppliedIconName = snap.PreviousIconName ?? string.Empty;
+                        item.AppliedIconName = restoredName;
                         item.IsApplied = !string.IsNullOrEmpty(item.AppliedIconName);
                         item.IsMatched = item.IsApplied;
-                        item.StatusText = item.IsApplied ? $"已恢复 · {item.AppliedIconName}" : "已恢复默认";
+                        item.StatusText = item.IsApplied ? L("StatusUndoRestored", item.AppliedIconName) : L("StatusResetDefault");
                         if (!item.IsApplied) SettingsSvc.Session.AppliedIcons.Remove(snap.FolderPath);
                         else SettingsSvc.Session.AppliedIcons[snap.FolderPath] = item.AppliedIconName;
-                        _ = LoadFolderPreviewAsync(item);
+                        Forget(LoadFolderPreviewAsync(item));
                     }
                     restored++;
                 }
@@ -1108,8 +1149,8 @@ public partial class MainViewModel : ObservableObject
             await Task.Run(() => FolderIcons.RefreshExplorerIcons());
             UpdateSummary();
             if (SelectedFolders.Count > 0) OnSelectionChanged(SelectedFolders.ToList());
-            ShowInfo("已撤销（Ctrl+Z）", $"已撤销「{batch.Description}」，恢复 {restored} 个文件夹到之前状态" +
-                (failed > 0 ? $"（{failed} 个恢复失败）。" : "。"), failed > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
+            ShowInfo(L("UndoDoneTitle"), L("UndoDoneMsg", batch.Description, restored) +
+                (failed > 0 ? L("UndoDoneFailures", failed) : L("UndoDoneEnd")), failed > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
         }
         finally { IsBusy = false; }
     }
@@ -1148,7 +1189,7 @@ public partial class MainViewModel : ObservableObject
     {
         var preset = BuildPreset(Path.GetFileNameWithoutExtension(targetPath));
         PresetService.WriteJsonToPath(targetPath, preset);
-        ShowInfo("方案已导出", $"已将 {preset.Entries.Count} 个文件夹的图标配置保存到：\n{targetPath}", InfoBarSeverity.Success);
+        ShowInfo(L("PresetExportedTitle"), L("PresetExportedMsg", preset.Entries.Count, targetPath), InfoBarSeverity.Success);
     }
 
     public async Task ImportPresetFromFileAsync(string sourcePath)
@@ -1157,18 +1198,18 @@ public partial class MainViewModel : ObservableObject
         try { preset = PresetSvc.ReadFromFile(sourcePath); }
         catch (Exception ex)
         {
-            ShowInfo("导入失败", ex.Message, InfoBarSeverity.Error);
+            ShowInfo(L("PresetImportFailed"), ex.Message, InfoBarSeverity.Error);
             return;
         }
 
         var validEntries = preset.Entries.Where(e => Directory.Exists(e.Path)).ToList();
         if (validEntries.Count == 0)
         {
-            ShowInfo("无匹配目录", $"方案包含 {preset.Entries.Count} 条记录，但这些文件夹路径在当前电脑上都不存在。", InfoBarSeverity.Warning);
+            ShowInfo(L("PresetNoMatchingDirsTitle"), L("PresetNoMatchingDirsMsg", preset.Entries.Count), InfoBarSeverity.Warning);
             return;
         }
 
-        CaptureUndo(validEntries.Select(e => e.Path), "导入图标方案");
+        CaptureUndo(validEntries.Select(e => e.Path), L("UndoImportPreset"));
         IsBusy = true;
         int ok = 0, fail = 0;
         try
@@ -1206,8 +1247,8 @@ public partial class MainViewModel : ObservableObject
                     {
                         item.AppliedIconName = recordKey;
                         item.IsApplied = true;
-                        item.StatusText = "已按方案应用";
-                        _ = LoadFolderPreviewAsync(item);
+                        item.StatusText = L("StatusPresetApplied");
+                        Forget(LoadFolderPreviewAsync(item));
                     }
                     ok++;
                 }
@@ -1217,7 +1258,7 @@ public partial class MainViewModel : ObservableObject
             await Task.Run(() => FolderIcons.RefreshExplorerIcons());
             UpdateSummary();
             RefreshCacheStats();
-            ShowInfo("方案导入完成", $"成功应用 {ok} 个文件夹，跳过 {preset.Entries.Count - ok} 条（目录不存在或失败 {fail}）。按 Ctrl+Z 可撤销本次导入。",
+            ShowInfo(L("PresetImportDoneTitle"), L("PresetImportDoneMsg", ok, preset.Entries.Count - ok, fail),
                 fail > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
         }
         finally { IsBusy = false; }
@@ -1229,7 +1270,7 @@ public partial class MainViewModel : ObservableObject
         var existing = FolderItems.FirstOrDefault(f => f.Path.Equals(folderPath, StringComparison.OrdinalIgnoreCase));
         if (existing == null)
         {
-            _ = ImportFoldersAsync(new[] { folderPath });
+            Forget(ImportFoldersAsync(new[] { folderPath }));
             return;
         }
         SelectedFolders.Clear();
@@ -1241,7 +1282,7 @@ public partial class MainViewModel : ObservableObject
     {
         if (IsBusy)
         {
-            ShowInfo("正在处理中", "批量图标任务正在执行，请完成后再清空列表。", InfoBarSeverity.Informational);
+            ShowInfo(L("CommonBusy"), L("ClearListBusyMsg"), InfoBarSeverity.Informational);
             return;
         }
 
@@ -1258,7 +1299,7 @@ public partial class MainViewModel : ObservableObject
         RecommendedIcons.Clear();
         CurrentIconVariants.Clear();
         UpdateSummary();
-        ShowInfo("列表已清空", "已移除列表中的所有文件夹，未修改任何磁盘上的图标。需要还原图标时可点“清空恢复默认”。", InfoBarSeverity.Success);
+        ShowInfo(L("ClearListDoneTitle"), L("ClearListDoneMsg"), InfoBarSeverity.Success);
     }
 
     public void RemoveSelectedFromList()
@@ -1333,7 +1374,7 @@ public partial class MainViewModel : ObservableObject
         foreach (var group in groups)
             LibraryGroups.Add(new IconGroupViewModel(group, Cache.IsCached(group[0])));
 
-        LibrarySummaryText = $"显示 {groups.Count} 组图标（合并自 {Catalog.Icons.Count} 个图标及变体） · 本地已缓存 {Cache.GetCachedCount()} 个";
+        LibrarySummaryText = L("LibrarySummary", groups.Count, Catalog.Icons.Count, Cache.GetCachedCount());
         RefreshCacheStats();
 
         var snapshot = LibraryGroups.ToList();
@@ -1370,8 +1411,8 @@ public partial class MainViewModel : ObservableObject
     public void RefreshCacheStats()
     {
         var s = Cache.GetCacheStats();
-        CacheStatsText = $"本地图标 {s.CachedCount} / {Catalog.Icons.Count} 个（{FormatSize(s.TotalBytes)}） · 缩略图 {s.ThumbCount} 张 · 已设置保护 {SettingsSvc.Session.AppliedIcons.Count} 项";
-        StatusMessage = $"图标库 {Catalog.Icons.Count} 个 · 本地缓存 {s.CachedCount} 个";
+        CacheStatsText = L("CacheStats", s.CachedCount, Catalog.Icons.Count, FormatSize(s.TotalBytes), s.ThumbCount, SettingsSvc.Session.AppliedIcons.Count);
+        StatusMessage = L("StatusCatalogSummary", Catalog.Icons.Count, s.CachedCount);
     }
 
     public async Task PrefetchAllAsync()
@@ -1384,12 +1425,12 @@ public partial class MainViewModel : ObservableObject
             var progress = new Progress<PrefetchProgress>(p =>
             {
                 PrefetchProgress = p.Total == 0 ? 100 : p.Completed * 100.0 / p.Total;
-                PrefetchStatusText = $"已处理 {p.Completed}/{p.Total} 个未缓存图标（失败 {p.Failed}），本地累计 {FormatSize(p.DownloadedBytes)}";
+                PrefetchStatusText = L("PrefetchProgress", p.Completed, p.Total, p.Failed, FormatSize(p.DownloadedBytes));
             });
             await Cache.PrefetchAllAsync(Catalog.Icons, progress, _prefetchCts.Token);
             RefreshCacheStats();
-            PrefetchStatusText = "预下载结束，图标已保存在本地缓存中。";
-            ShowInfo("预下载完成", $"本地已缓存 {Cache.GetCachedCount()} 个图标，之后匹配和浏览无需重新下载。", InfoBarSeverity.Success);
+            PrefetchStatusText = L("PrefetchDoneStatus");
+            ShowInfo(L("PrefetchDoneTitle"), L("PrefetchDoneMsg", Cache.GetCachedCount()), InfoBarSeverity.Success);
         }
         finally
         {
@@ -1404,26 +1445,59 @@ public partial class MainViewModel : ObservableObject
     public void ClearUnusedCache()
     {
         int removedThumbs = Cache.ClearThumbnails();
-        var protectedIcons = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var kv in SettingsSvc.Session.AppliedIcons)
-        {
-            var p = Path.Combine(AppPaths.IconStoreDir, kv.Value + ".ico");
-            protectedIcons.Add(Path.GetFileName(p));
-        }
-        foreach (var f in FolderItems.Where(x => !string.IsNullOrEmpty(x.AppliedIconName)))
-            protectedIcons.Add(f.AppliedIconName + ".ico");
+        var protectedIcons = CollectProtectedIconFiles();
 
         int removedIcons = 0;
         foreach (var f in Directory.EnumerateFiles(AppPaths.IconStoreDir, "*.ico"))
         {
             string name = Path.GetFileName(f);
-            if (!protectedIcons.Contains(name))
-            {
-                try { File.Delete(f); removedIcons++; } catch { }
-            }
+            if (IsGeneratedIconFile(name) || protectedIcons.Contains(name)) continue;
+            try { File.Delete(f); removedIcons++; } catch { }
         }
         RefreshCacheStats();
-        ShowInfo("缓存已清理", $"已清理 {removedIcons} 个未使用图标文件和 {removedThumbs} 张缩略图；正在使用的图标均已保留。", InfoBarSeverity.Success);
+        ShowInfo(L("ClearCacheTitle"), L("ClearCacheMsg", removedIcons, removedThumbs), InfoBarSeverity.Success);
+    }
+
+    private static bool IsGeneratedIconFile(string fileName)
+    {
+        return fileName.StartsWith("custom_", StringComparison.OrdinalIgnoreCase)
+            || fileName.StartsWith("undo_", StringComparison.OrdinalIgnoreCase)
+            || System.Text.RegularExpressions.Regex.IsMatch(fileName, @"_hue\d+\.ico$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    }
+
+    private HashSet<string> CollectProtectedIconFiles()
+    {
+        var protectedIcons = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void Protect(string? iconNameOrPath)
+        {
+            if (string.IsNullOrWhiteSpace(iconNameOrPath)) return;
+            string fileName = Path.GetFileName(iconNameOrPath);
+            if (string.IsNullOrEmpty(fileName)) return;
+            protectedIcons.Add(fileName.EndsWith(".ico", StringComparison.OrdinalIgnoreCase) ? fileName : fileName + ".ico");
+        }
+
+        foreach (var kv in SettingsSvc.Session.AppliedIcons) Protect(kv.Value);
+        foreach (var item in FolderItems)
+        {
+            Protect(item.AppliedIconName);
+            var currentIco = FolderIcons.ReadCustomIconPath(item.Path);
+            if (currentIco != null) Protect(currentIco);
+        }
+        foreach (var icon in Catalog.Icons)
+        {
+            if (icon.Categories != null && icon.Categories.Contains("__custom", StringComparer.OrdinalIgnoreCase))
+                Protect(icon.SafeFileName);
+        }
+        foreach (var batch in _undoStack)
+        {
+            foreach (var snap in batch.Items)
+            {
+                Protect(snap.PreviousIconName);
+                Protect(snap.PreviousIcoFilePath);
+            }
+        }
+        return protectedIcons;
     }
 
     public async Task<int> RefreshCatalogAndIndexAsync()
@@ -1458,6 +1532,20 @@ public partial class MainViewModel : ObservableObject
         if (bytes < 1024) return bytes + " B";
         if (bytes < 1024 * 1024) return (bytes / 1024.0).ToString("0.0") + " KB";
         return (bytes / 1024.0 / 1024.0).ToString("0.0") + " MB";
+    }
+
+    public void RunInBackground(Task task) => Forget(task);
+
+    private static void Forget(Task task)
+    {
+        _ = ObserveAsync(task);
+    }
+
+    private static async Task ObserveAsync(Task task)
+    {
+        try { await task; }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { App.WriteCrash("BackgroundTask", ex); }
     }
 
 }

@@ -26,6 +26,7 @@ public class FolderTemplateSelector : DataTemplateSelector
 public sealed partial class FoldersPage : Page
 {
     public MainViewModel ViewModel => App.MainVm;
+    public I18nService I18n => I18nService.Instance;
     private DataTemplate? _gridTemplate;
     private DataTemplate? _listTemplate;
     private ItemsPanelTemplate? _gridPanel;
@@ -43,7 +44,7 @@ public sealed partial class FoldersPage : Page
         ApplyViewMode();
         DepthNumberBox.Value = ViewModel.RecursionDepth;
         Loaded += FoldersPage_Loaded;
-        _ = ViewModel.RefreshMiniLibraryAsync();
+        ViewModel.RunInBackground(ViewModel.RefreshMiniLibraryAsync());
     }
 
     private DispatcherTimer? _miniTimer;
@@ -105,17 +106,17 @@ public sealed partial class FoldersPage : Page
     {
         if (ViewModel.FolderItems.Count == 0 && ViewModel.SettingsSvc.Session.AppliedIcons.Count == 0)
         {
-            ViewModel.ShowInfo("无需清理", "当前没有已设置的文件夹图标。", InfoBarSeverity.Informational);
+            ViewModel.ShowInfo(I18nService.Text("NoIconsToClearTitle"), I18nService.Text("NoIconsToClearMsg"), InfoBarSeverity.Informational);
             return;
         }
 
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = "恢复所有文件夹默认图标？",
-            Content = "将清空本应用为所有已导入文件夹（包括已递归设置的子文件夹）写入的自定义图标，并还原修改前的原始配置。此操作不影响文件夹内的任何文件。\n\n确定继续吗？",
-            PrimaryButtonText = "恢复默认",
-            CloseButtonText = "取消",
+            Title = I18nService.Text("ResetAllConfirmTitle"),
+            Content = I18nService.Text("ResetAllConfirmMsg"),
+            PrimaryButtonText = I18nService.Text("BtnResetSelected"),
+            CloseButtonText = I18nService.Text("Cancel"),
             DefaultButton = ContentDialogButton.Close
         };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
@@ -214,7 +215,7 @@ public sealed partial class FoldersPage : Page
         if (e.DataView.Contains(StandardDataFormats.StorageItems))
         {
             e.AcceptedOperation = DataPackageOperation.Copy;
-            e.DragUIOverride.Caption = "导入文件夹并自动匹配图标";
+            e.DragUIOverride.Caption = I18nService.Text("DragCaption");
             e.DragUIOverride.IsCaptionVisible = true;
             DropOverlay.Visibility = Visibility.Visible;
         }
@@ -246,7 +247,7 @@ public sealed partial class FoldersPage : Page
             if (folders.Count > 0) await ViewModel.ImportFoldersAsync(folders);
             if (images.Count > 0) await ViewModel.ImportCustomImagesAsync(images);
             if (folders.Count == 0 && images.Count == 0)
-                ViewModel.ShowInfo("提示", "请拖入文件夹或图标图片（.ico / .png / .jpg / .bmp）。", InfoBarSeverity.Warning);
+                ViewModel.ShowInfo(I18nService.Text("CommonHint"), I18nService.Text("DropInvalidTitle"), InfoBarSeverity.Warning);
         }
         finally
         {
@@ -310,10 +311,10 @@ public sealed partial class FoldersPage : Page
     private async void ImportLocalIcon_Click(object sender, RoutedEventArgs e)
     {
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.WindowInstance!);
-        var files = await Task.Run(() => FolderDialog.PickFiles(hwnd, "选择要导入的图标图片（可多选）"));
+        var files = await Task.Run(() => FolderDialog.PickFiles(hwnd, I18nService.Text("PickLocalIcons")));
         var images = files.Where(CustomIconService.IsSupportedImage).ToList();
         if (images.Count > 0) await ViewModel.ImportCustomImagesAsync(images);
-        else if (files.Count > 0) ViewModel.ShowInfo("不支持的格式", "请选择 .ico、.png、.jpg 或 .bmp 格式的图片文件。", InfoBarSeverity.Warning);
+        else if (files.Count > 0) ViewModel.ShowInfo(I18nService.Text("UnsupportedFormatTitle"), I18nService.Text("UnsupportedFormatMsg"), InfoBarSeverity.Warning);
     }
 
     private async void HueSwatch_Click(object sender, RoutedEventArgs e)

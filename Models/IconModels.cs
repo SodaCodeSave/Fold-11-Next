@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Fold11Next.Models;
 
@@ -55,7 +56,7 @@ public sealed class CatalogRoot
     public List<IconEntry> Icons { get; set; } = new();
 }
 
-public sealed class CategoryInfo
+public sealed partial class CategoryInfo : ObservableObject
 {
     [JsonPropertyName("id")]
     public string Id { get; set; } = string.Empty;
@@ -69,7 +70,8 @@ public sealed class CategoryInfo
     [JsonPropertyName("description")]
     public string Description { get; set; } = string.Empty;
 
-    public string DisplayName { get; set; } = string.Empty;
+    [ObservableProperty]
+    private string _displayName = string.Empty;
 }
 
 public sealed class CategoriesRoot

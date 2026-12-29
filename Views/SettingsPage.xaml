@@ -7,7 +7,7 @@
 
     <Grid Background="Transparent" RowDefinitions="Auto,*" Padding="24,20,24,16">
         <StackPanel Grid.Row="0" Spacing="12" Margin="0,0,0,14">
-            <TextBlock Text="设置" FontSize="28" FontWeight="SemiBold" />
+            <TextBlock Text="{x:Bind I18n.Get('SettingsTitle'), Mode=OneWay}" FontSize="28" FontWeight="SemiBold" />
             <InfoBar IsOpen="{x:Bind ViewModel.IsInfoBarOpen, Mode=TwoWay}"
                      Title="{x:Bind ViewModel.InfoBarTitle, Mode=OneWay}"
                      Message="{x:Bind ViewModel.InfoBarMessage, Mode=OneWay}"
@@ -19,95 +19,95 @@
             <StackPanel MaxWidth="880" HorizontalAlignment="Stretch" Spacing="20" Padding="0,0,12,16">
 
                 <StackPanel Spacing="4">
-                    <TextBlock Text="文件夹匹配与递归" FontSize="18" FontWeight="SemiBold" />
-                    <TextBlock Text="控制导入行为与自动为子文件夹设置图标的递归层级深度" FontSize="12" Opacity="0.65" Margin="0,0,0,6" />
+                    <TextBlock Text="{x:Bind I18n.Get('SettingsSectionMatching'), Mode=OneWay}" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="{x:Bind I18n.Get('SettingsSectionMatchingDesc'), Mode=OneWay}" FontSize="12" Opacity="0.65" Margin="0,0,0,6" />
 
-                    <controls:SettingsCard Header="子文件夹递归深度" Description="0 = 仅处理当前导入的文件夹；1 = 同时处理第 1 层子文件夹；2 = 递归到第 2 层；最大支持 20 层。修改后立即对现有主文件夹生效。">
+                    <controls:SettingsCard Header="{x:Bind I18n.Get('SetRecursionDepthHeader'), Mode=OneWay}" Description="{x:Bind I18n.Get('SetRecursionDepthDesc'), Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <NumberBox x:Name="SettingsDepthBox" Width="110" Minimum="0" Maximum="20"
                                        SpinButtonPlacementMode="Inline"
                                        ValueChanged="SettingsDepthBox_ValueChanged" />
-                            <TextBlock Text="层" VerticalAlignment="Center" Opacity="0.7" />
+                            <TextBlock Text="{x:Bind I18n.Get('SetDepthUnit'), Mode=OneWay}" VerticalAlignment="Center" Opacity="0.7" />
                         </StackPanel>
                     </controls:SettingsCard>
 
-                    <controls:SettingsCard Header="导入后自动匹配图标" Description="开启后，拖入或添加文件夹即自动按名称匹配并应用图标">
+                    <controls:SettingsCard Header="{x:Bind I18n.Get('SetAutoMatchHeader'), Mode=OneWay}" Description="{x:Bind I18n.Get('SetAutoMatchDesc'), Mode=OneWay}">
                         <ToggleSwitch IsOn="{x:Bind ViewModel.AutoMatchOnImport, Mode=TwoWay}" OnContent="" OffContent="" />
                     </controls:SettingsCard>
 
-                    <controls:SettingsCard Header="跳过隐藏与系统文件夹" Description="避免修改 .git、系统目录等隐藏目录，并自动跳过目录联接点防止循环">
+                    <controls:SettingsCard Header="{x:Bind I18n.Get('SetSkipHiddenHeader'), Mode=OneWay}" Description="{x:Bind I18n.Get('SetSkipHiddenDesc'), Mode=OneWay}">
                         <ToggleSwitch IsOn="{x:Bind ViewModel.SkipHiddenSystem, Mode=TwoWay}" OnContent="" OffContent="" />
                     </controls:SettingsCard>
                 </StackPanel>
 
                 <StackPanel Spacing="4">
-                    <TextBlock Text="AI 智能选图标" FontSize="18" FontWeight="SemiBold" />
-                    <TextBlock Text="默认使用本地深度语义引擎；配置 OpenAI 兼容接口后可叠加云端大模型精排" FontSize="12" Opacity="0.65" Margin="0,0,0,6" />
+                    <TextBlock Text="{x:Bind I18n.Get('SettingsSectionAi'), Mode=OneWay}" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="{x:Bind I18n.Get('SettingsSectionAiDesc'), Mode=OneWay}" FontSize="12" Opacity="0.65" Margin="0,0,0,6" />
 
-                    <controls:SettingsCard Header="启用大模型 AI 精排" Description="{x:Bind ViewModel.AiModeHint, Mode=OneWay}">
+                    <controls:SettingsCard Header="{x:Bind I18n.Get('SetLlmEnabledHeader'), Mode=OneWay}" Description="{x:Bind ViewModel.AiModeHint, Mode=OneWay}">
                         <ToggleSwitch IsOn="{x:Bind ViewModel.LlmEnabled, Mode=TwoWay}" OnContent="" OffContent="" />
                     </controls:SettingsCard>
 
-                    <controls:SettingsCard Header="API 接口地址" Description="兼容 OpenAI /chat/completions 的接口地址，例如 https://api.deepseek.com/v1 或本地 http://localhost:11434/v1">
+                    <controls:SettingsCard Header="{x:Bind I18n.Get('SetLlmBaseUrlHeader'), Mode=OneWay}" Description="{x:Bind I18n.Get('SetLlmBaseUrlDesc'), Mode=OneWay}">
                         <TextBox Text="{x:Bind ViewModel.LlmBaseUrl, Mode=TwoWay}" Width="330" PlaceholderText="https://api.deepseek.com/v1" />
                     </controls:SettingsCard>
 
-                    <controls:SettingsCard Header="模型名称" Description="例如 deepseek-chat、gpt-4o-mini、qwen-plus、glm-4-flash 等">
+                    <controls:SettingsCard Header="{x:Bind I18n.Get('SetLlmModelHeader'), Mode=OneWay}" Description="{x:Bind I18n.Get('SetLlmModelDesc'), Mode=OneWay}">
                         <TextBox Text="{x:Bind ViewModel.LlmModel, Mode=TwoWay}" Width="330" PlaceholderText="deepseek-chat" />
                     </controls:SettingsCard>
 
-                    <controls:SettingsCard Header="API Key（本机 DPAPI 加密存储）" Description="密钥加密后仅保存在当前 Windows 用户目录，切勿泄露给他人">
+                    <controls:SettingsCard Header="{x:Bind I18n.Get('SetApiKeyHeader'), Mode=OneWay}" Description="{x:Bind I18n.Get('SetApiKeyDesc'), Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <PasswordBox x:Name="ApiKeyBox" Width="250" PlaceholderText="输入 API Key" KeyDown="ApiKeyBox_KeyDown" />
-                            <Button Content="保存" Click="SaveKey_Click" Style="{StaticResource AccentButtonStyle}" />
+                            <PasswordBox x:Name="ApiKeyBox" Width="250" PlaceholderText="{x:Bind I18n.Get('ApiKeyPlaceholder'), Mode=OneWay}" KeyDown="ApiKeyBox_KeyDown" />
+                            <Button Content="{x:Bind I18n.Get('BtnSave'), Mode=OneWay}" Click="SaveKey_Click" Style="{StaticResource AccentButtonStyle}" />
                         </StackPanel>
                     </controls:SettingsCard>
 
-                    <controls:SettingsCard Header="测试连接" Description="向当前配置的接口发送一条简短测试请求">
-                        <Button Content="测试连接" Click="TestLlm_Click" x:Name="TestLlmButton" />
+                    <controls:SettingsCard Header="{x:Bind I18n.Get('BtnTestLlm'), Mode=OneWay}" Description="{x:Bind I18n.Get('SetTestLlmDesc'), Mode=OneWay}">
+                        <Button Content="{x:Bind I18n.Get('BtnTestLlm'), Mode=OneWay}" Click="TestLlm_Click" x:Name="TestLlmButton" />
                     </controls:SettingsCard>
                 </StackPanel>
 
                 <StackPanel Spacing="4">
-                    <TextBlock Text="本地缓存与图标库" FontSize="18" FontWeight="SemiBold" />
-                    <TextBlock Text="图标下载后永久保存在本地磁盘，重启和离线时秒速加载，不会重复下载" FontSize="12" Opacity="0.65" Margin="0,0,0,6" />
+                    <TextBlock Text="{x:Bind I18n.Get('SettingsSectionCache'), Mode=OneWay}" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="{x:Bind I18n.Get('SettingsSectionCacheDesc'), Mode=OneWay}" FontSize="12" Opacity="0.65" Margin="0,0,0,6" />
 
-                    <controls:SettingsCard Header="预下载全部 Folder11 图标" Description="{x:Bind ViewModel.CacheStatsText, Mode=OneWay}">
+                    <controls:SettingsCard Header="{x:Bind I18n.Get('SetPrefetchHeader'), Mode=OneWay}" Description="{x:Bind ViewModel.CacheStatsText, Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button Content="预下载全部图标" Style="{StaticResource AccentButtonStyle}" Click="PrefetchAll_Click" IsEnabled="{x:Bind ViewModel.IsPrefetching, Mode=OneWay, Converter={StaticResource InverseBool}}" />
-                            <Button Content="取消" Click="CancelPrefetch_Click" Visibility="{x:Bind ViewModel.IsPrefetching, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                            <Button Content="{x:Bind I18n.Get('BtnPrefetchAll'), Mode=OneWay}" Style="{StaticResource AccentButtonStyle}" Click="PrefetchAll_Click" IsEnabled="{x:Bind ViewModel.IsPrefetching, Mode=OneWay, Converter={StaticResource InverseBool}}" />
+                            <Button Content="{x:Bind I18n.Get('BtnCancel'), Mode=OneWay}" Click="CancelPrefetch_Click" Visibility="{x:Bind ViewModel.IsPrefetching, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
                     </controls:SettingsCard>
 
                     <ProgressBar Value="{x:Bind ViewModel.PrefetchProgress, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsPrefetching, Mode=OneWay, Converter={StaticResource BoolToVis}}" Margin="0,0,0,-4" />
                     <TextBlock Text="{x:Bind ViewModel.PrefetchStatusText, Mode=OneWay}" FontSize="11" Opacity="0.65" />
 
-                    <controls:SettingsCard Header="清理未使用缓存" Description="清除未使用的图标文件与缩略图缓存；当前已应用到文件夹的图标文件会自动保留，不会失效">
-                        <Button Content="清理缓存" Click="ClearCache_Click" />
+                    <controls:SettingsCard Header="{x:Bind I18n.Get('SetClearCacheHeader'), Mode=OneWay}" Description="{x:Bind I18n.Get('SetClearCacheDesc'), Mode=OneWay}">
+                        <Button Content="{x:Bind I18n.Get('BtnClearCache'), Mode=OneWay}" Click="ClearCache_Click" />
                     </controls:SettingsCard>
 
-                    <controls:SettingsCard Header="更新在线图标目录" Description="从 icon11-community/Folder-Ico 拉取最新目录（经 gh-proxy.com 加速），并重建语义匹配索引">
-                        <Button Content="立即更新" Click="RefreshCatalog_Click" />
+                    <controls:SettingsCard Header="{x:Bind I18n.Get('SetRefreshCatalogHeader'), Mode=OneWay}" Description="{x:Bind I18n.Get('SetRefreshCatalogDesc'), Mode=OneWay}">
+                        <Button Content="{x:Bind I18n.Get('BtnUpdateNow'), Mode=OneWay}" Click="RefreshCatalog_Click" />
                     </controls:SettingsCard>
                 </StackPanel>
 
                 <StackPanel Spacing="4">
-                    <TextBlock Text="系统与自动化" FontSize="18" FontWeight="SemiBold" />
-                    <TextBlock Text="资源管理器右键菜单与后台自动监控" FontSize="12" Opacity="0.65" Margin="0,0,0,6" />
+                    <TextBlock Text="{x:Bind I18n.Get('SettingsSectionSystem'), Mode=OneWay}" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="{x:Bind I18n.Get('SettingsSectionSystemDesc'), Mode=OneWay}" FontSize="12" Opacity="0.65" Margin="0,0,0,6" />
 
-                    <controls:SettingsCard Header="资源管理器右键菜单" Description="开启后，在文件夹上右键点击“显示更多选项”（或 Shift+F10）可直接按名称换图标、打开选图标或恢复默认（写入当前用户 HKCU，无需管理员权限）。">
+                    <controls:SettingsCard Header="{x:Bind I18n.Get('SetContextMenuHeader'), Mode=OneWay}" Description="{x:Bind I18n.Get('SetContextMenuDesc'), Mode=OneWay}">
                         <ToggleSwitch IsOn="{x:Bind ViewModel.IsContextMenuEnabled, Mode=TwoWay}" OnContent="" OffContent="" />
                     </controls:SettingsCard>
 
-                    <controls:SettingsCard Header="监控目录自动换图标" Description="开启后持续监控下方添加的目录：一旦新建或重命名子文件夹，自动按新名称匹配并应用图标（无需打开文件夹列表）。">
+                    <controls:SettingsCard Header="{x:Bind I18n.Get('SetAutoWatchHeader'), Mode=OneWay}" Description="{x:Bind I18n.Get('SetAutoWatchDesc'), Mode=OneWay}">
                         <ToggleSwitch IsOn="{x:Bind ViewModel.AutoWatchEnabled, Mode=TwoWay}" OnContent="" OffContent="" />
                     </controls:SettingsCard>
 
-                    <controls:SettingsCard Header="监控的目录列表" Description="{x:Bind ViewModel.WatchStatusText, Mode=OneWay}">
+                    <controls:SettingsCard Header="{x:Bind I18n.Get('SetWatchListHeader'), Mode=OneWay}" Description="{x:Bind ViewModel.WatchStatusText, Mode=OneWay}">
                         <StackPanel Spacing="8" Width="360">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button Content="添加目录" Style="{StaticResource AccentButtonStyle}" Click="AddWatchFolder_Click" />
-                                <Button Content="移除选中" Click="RemoveWatchFolder_Click" />
+                                <Button Content="{x:Bind I18n.Get('BtnAddWatchFolder'), Mode=OneWay}" Style="{StaticResource AccentButtonStyle}" Click="AddWatchFolder_Click" />
+                                <Button Content="{x:Bind I18n.Get('BtnRemoveSelected'), Mode=OneWay}" Click="RemoveWatchFolder_Click" />
                             </StackPanel>
                             <ListView x:Name="WatchListView" ItemsSource="{x:Bind ViewModel.WatchFolderList, Mode=OneWay}" MaxHeight="140" SelectionMode="Single" />
                         </StackPanel>
@@ -115,30 +115,38 @@
                 </StackPanel>
 
                 <StackPanel Spacing="4">
-                    <TextBlock Text="图标方案导入与导出" FontSize="18" FontWeight="SemiBold" />
-                    <TextBlock Text="把当前设置好的整套图标保存为 JSON 配置文件，换电脑或重装系统一键还原" FontSize="12" Opacity="0.65" Margin="0,0,0,6" />
+                    <TextBlock Text="{x:Bind I18n.Get('SettingsSectionPreset'), Mode=OneWay}" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="{x:Bind I18n.Get('SettingsSectionPresetDesc'), Mode=OneWay}" FontSize="12" Opacity="0.65" Margin="0,0,0,6" />
 
-                    <controls:SettingsCard Header="导出当前图标方案" Description="导出所有已设置图标的目录与图标映射（自定义染色与本地导入图标会自动内嵌到 JSON 中）">
-                        <Button Content="导出方案 (.json)" Style="{StaticResource AccentButtonStyle}" Click="ExportPreset_Click" />
+                    <controls:SettingsCard Header="{x:Bind I18n.Get('SetExportPresetHeader'), Mode=OneWay}" Description="{x:Bind I18n.Get('SetExportPresetDesc'), Mode=OneWay}">
+                        <Button Content="{x:Bind I18n.Get('BtnExportPreset'), Mode=OneWay}" Style="{StaticResource AccentButtonStyle}" Click="ExportPreset_Click" />
                     </controls:SettingsCard>
 
-                    <controls:SettingsCard Header="导入图标方案" Description="读取 .json 方案并应用到对应路径的文件夹（库内图标自动走本地缓存，内嵌图标直接落盘；按 Ctrl+Z 可撤销本次导入）">
-                        <Button Content="导入方案…" Click="ImportPreset_Click" />
+                    <controls:SettingsCard Header="{x:Bind I18n.Get('SetImportPresetHeader'), Mode=OneWay}" Description="{x:Bind I18n.Get('SetImportPresetDesc'), Mode=OneWay}">
+                        <Button Content="{x:Bind I18n.Get('BtnImportPreset'), Mode=OneWay}" Click="ImportPreset_Click" />
                     </controls:SettingsCard>
                 </StackPanel>
 
                 <StackPanel Spacing="4">
-                    <TextBlock Text="外观" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,6" />
-                    <controls:SettingsCard Header="应用主题" Description="立即切换界面主题，Mica 云母背景自动适配">
+                    <TextBlock Text="{x:Bind I18n.Get('SettingsSectionAppearance'), Mode=OneWay}" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <controls:SettingsCard Header="{x:Bind I18n.Get('SetThemeHeader'), Mode=OneWay}" Description="{x:Bind I18n.Get('SetThemeDesc'), Mode=OneWay}">
                         <ComboBox SelectedIndex="{x:Bind ViewModel.ThemeIndex, Mode=TwoWay}" Width="180">
-                            <ComboBoxItem Content="浅色" />
-                            <ComboBoxItem Content="深色" />
-                            <ComboBoxItem Content="跟随系统" />
+                            <ComboBoxItem Content="{x:Bind I18n.Get('ThemeLight'), Mode=OneWay}" />
+                            <ComboBoxItem Content="{x:Bind I18n.Get('ThemeDark'), Mode=OneWay}" />
+                            <ComboBoxItem Content="{x:Bind I18n.Get('ThemeSystem'), Mode=OneWay}" />
+                        </ComboBox>
+                    </controls:SettingsCard>
+                    <controls:SettingsCard Header="{x:Bind I18n.Get('SetLanguageHeader'), Mode=OneWay}" Description="{x:Bind I18n.Get('SetLanguageDesc'), Mode=OneWay}">
+                        <ComboBox SelectedIndex="{x:Bind ViewModel.LanguageIndex, Mode=TwoWay}" Width="220">
+                            <ComboBoxItem Content="{x:Bind I18n.Get('LanguageAuto'), Mode=OneWay}" />
+                            <ComboBoxItem Content="{x:Bind I18n.Get('LanguageEnglish'), Mode=OneWay}" />
+                            <ComboBoxItem Content="{x:Bind I18n.Get('LanguageIndonesian'), Mode=OneWay}" />
+                            <ComboBoxItem Content="{x:Bind I18n.Get('LanguageChineseSimplified'), Mode=OneWay}" />
                         </ComboBox>
                     </controls:SettingsCard>
                 </StackPanel>
 
-                <TextBlock Text="图标数据来自 icon11-community/Folder11 与 icon11-community/Folder-Ico 社区开源仓库，图标版权归各位贡献作者所有。" FontSize="11" Opacity="0.55" TextWrapping="Wrap" />
+                <TextBlock Text="{x:Bind I18n.Get('SettingsFooterCredit'), Mode=OneWay}" FontSize="11" Opacity="0.55" TextWrapping="Wrap" />
             </StackPanel>
         </ScrollViewer>
     </Grid>

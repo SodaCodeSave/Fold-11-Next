@@ -9,6 +9,7 @@ public sealed class AppSettings
     public int RecursionDepth { get; set; } = 1;
     public bool SkipHiddenSystem { get; set; } = true;
     public string Theme { get; set; } = "Light";
+    public string Language { get; set; } = "auto";
     public bool LlmEnabled { get; set; }
     public string LlmBaseUrl { get; set; } = "https://api.deepseek.com/v1";
     public string LlmModel { get; set; } = "deepseek-chat";
