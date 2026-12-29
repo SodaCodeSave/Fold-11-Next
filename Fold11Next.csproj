@@ -44,4 +44,213 @@
     <Copy SourceFiles="@(_AppXbfFiles)" DestinationFiles="@(_AppXbfFiles->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_AppPriFiles)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
   </Target>
+
+  <!-- The .NET apphost (Fold11Next.exe) only inherits the icon embedded in the DLL on single-file builds;
+       stamp app.ico into the apphost PE resources so Explorer and shortcuts show our icon. -->
+  <UsingTask TaskName="ApplyExeIcon" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.ComponentModel" />
+      <Using Namespace="System.Runtime.InteropServices" />
+      <Using Namespace="Microsoft.Build.Framework" />
+      <Code Type="Class" Language="cs"><![CDATA[
+        using System;
+        using System.IO;
+        using System.ComponentModel;
+        using System.Runtime.InteropServices;
+        using Microsoft.Build.Framework;
+
+        public class ApplyExeIcon : Microsoft.Build.Utilities.Task
+        {
+            public string ExePath { get; set; }
+            public string IconPath { get; set; }
+
+            [DllImport("kernel32.dll", EntryPoint = "BeginUpdateResourceW", CharSet = CharSet.Unicode, SetLastError = true)]
+            private static extern IntPtr BeginUpdateResource(string fileName, bool deleteExistingResources);
+
+            [DllImport("kernel32.dll", EntryPoint = "UpdateResourceW", CharSet = CharSet.Unicode, SetLastError = true)]
+            private static extern bool UpdateResource(IntPtr hUpdate, IntPtr type, IntPtr name, ushort language, IntPtr data, uint size);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            private static extern bool EndUpdateResource(IntPtr hUpdate, bool discard);
+
+            private static bool WriteResource(IntPtr hUpdate, IntPtr type, IntPtr name, byte[] data)
+            {
+                var gc = GCHandle.Alloc(data, GCHandleType.Pinned);
+                try
+                {
+                    return UpdateResource(hUpdate, type, name, 0, gc.AddrOfPinnedObject(), (uint)data.Length);
+                }
+                finally
+                {
+                    gc.Free();
+                }
+            }
+
+            public override bool Execute()
+            {
+                if (!File.Exists(ExePath) || !File.Exists(IconPath)) return true;
+                try
+                {
+                    byte[] ico = File.ReadAllBytes(IconPath);
+                    if (ico.Length < 6 || BitConverter.ToUInt16(ico, 2) != 1)
+                        throw new InvalidDataException("Not a valid .ico file: " + IconPath);
+
+                    int count = BitConverter.ToUInt16(ico, 4);
+                    var hUpdate = BeginUpdateResource(ExePath, false);
+                    if (hUpdate == IntPtr.Zero)
+                        throw new Win32Exception(Marshal.GetLastWin32Error());
+
+                    using (var ms = new MemoryStream())
+                    {
+                        ms.Write(ico, 0, 6); // GRPICONDIR header: reserved=0, type=1, count
+                        for (int i = 0; i < count; i++)
+                        {
+                            int entry = 6 + i * 16;
+                            int imageSize = (int)BitConverter.ToUInt32(ico, entry + 8);
+                            int imageOffset = (int)BitConverter.ToUInt32(ico, entry + 12);
+                            var imageData = new byte[imageSize];
+                            Array.Copy(ico, imageOffset, imageData, 0, imageSize);
+
+                            ushort iconId = (ushort)(i + 1);
+                            if (!WriteResource(hUpdate, (IntPtr)1, (IntPtr)iconId, imageData)) // RT_ICON = 1
+                                throw new Win32Exception(Marshal.GetLastWin32Error());
+
+                            ms.Write(ico, entry, 12); // width..bytesInRes
+                            ms.Write(BitConverter.GetBytes(iconId), 0, 2); // resource ID
+                        }
+
+                        byte[] groupData = ms.ToArray();
+                        // Group ID 1 is lowest so Explorer/Shell always prefer it; also overwrite 32512 (IDI_APPLICATION).
+                        if (!WriteResource(hUpdate, (IntPtr)14, (IntPtr)1, groupData) || // RT_GROUP_ICON = 14
+                            !WriteResource(hUpdate, (IntPtr)14, (IntPtr)32512, groupData))
+                            throw new Win32Exception(Marshal.GetLastWin32Error());
+                    }
+
+                    if (!EndUpdateResource(hUpdate, false))
+                        throw new Win32Exception(Marshal.GetLastWin32Error());
+
+                    Log.LogMessage(MessageImportance.Normal, "Applied icon to {0}", ExePath);
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    Log.LogErrorFromException(ex, true);
+                    return false;
+                }
+            }
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <!-- Keep only the WinUI .mui language folders matching supported app locales (en, zh-CN, id-ID);
+       Windows MUI loader requires <lang>/ next to the DLL, so extra cultures are trimmed instead of moved. -->
+  <UsingTask TaskName="FilterMuiLanguages" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Collections.Generic" />
+      <Using Namespace="Microsoft.Build.Framework" />
+      <Code Type="Class" Language="cs"><![CDATA[
+        using System;
+        using System.Collections.Generic;
+        using Microsoft.Build.Framework;
+
+        public class FilterMuiLanguages : Microsoft.Build.Utilities.Task
+        {
+            public ITaskItem[] InputItems { get; set; }
+            public string KeepLanguages { get; set; }
+            [Output] public ITaskItem[] FilteredItems { get; set; }
+
+            public override bool Execute()
+            {
+                var keep = new HashSet<string>((KeepLanguages ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase);
+                var result = new List<ITaskItem>();
+                foreach (var item in InputItems)
+                {
+                    string ext = item.GetMetadata("Extension");
+                    string rel = (item.GetMetadata("RelativePath") ?? "").Replace('/', '\\');
+                    if (!string.IsNullOrEmpty(rel) && string.Equals(ext, ".mui", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var parts = rel.Split('\\');
+                        if (parts.Length >= 2 && !keep.Contains(parts[parts.Length - 2]))
+                            continue; // drop unsupported locale folder
+                    }
+                    result.Add(item);
+                }
+                FilteredItems = result.ToArray();
+                return true;
+            }
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <UsingTask TaskName="DeleteStaleMuiFolders" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Collections.Generic" />
+      <Code Type="Class" Language="cs"><![CDATA[
+        using System;
+        using System.IO;
+        using System.Linq;
+        using System.Collections.Generic;
+
+        public class DeleteStaleMuiFolders : Microsoft.Build.Utilities.Task
+        {
+            public string PublishDir { get; set; }
+            public string KeepLanguages { get; set; }
+
+            public override bool Execute()
+            {
+                if (!Directory.Exists(PublishDir)) return true;
+                var keep = new HashSet<string>((KeepLanguages ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase);
+                foreach (string dir in Directory.GetDirectories(PublishDir))
+                {
+                    string name = Path.GetFileName(dir);
+                    if (keep.Contains(name)) continue;
+                    // Only touch folders containing exclusively .mui files (never Assets/Views/etc.)
+                    var files = Directory.GetFiles(dir);
+                    if (files.Length == 0) continue;
+                    if (files.All(f => f.EndsWith(".mui", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        Directory.Delete(dir, true);
+                        Log.LogMessage($"Removed unused locale folder {name}");
+                    }
+                }
+                return true;
+            }
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <PropertyGroup>
+    <SupportedWinUILanguages>en-us;zh-CN;id-ID</SupportedWinUILanguages>
+  </PropertyGroup>
+
+  <Target Name="FilterMuiFilesBeforePublish" AfterTargets="ComputeFilesToPublish">
+    <FilterMuiLanguages InputItems="@(ResolvedFileToPublish)" KeepLanguages="$(SupportedWinUILanguages)">
+      <Output TaskParameter="FilteredItems" ItemName="_FilteredPublishFiles" />
+    </FilterMuiLanguages>
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" />
+      <ResolvedFileToPublish Include="@(_FilteredPublishFiles)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="ApplyExeIconAfterBuild" AfterTargets="Build">
+    <ApplyExeIcon ExePath="$(AppHostIntermediatePath)" IconPath="$(MSBuildProjectDirectory)\$(ApplicationIcon)" Condition="'$(ApplicationIcon)' != '' and '$(AppHostIntermediatePath)' != ''" />
+    <ApplyExeIcon ExePath="$([System.IO.Path]::GetFullPath('$(TargetDir)$(AssemblyName).exe'))" IconPath="$(MSBuildProjectDirectory)\$(ApplicationIcon)" Condition="'$(ApplicationIcon)' != ''" />
+  </Target>
+
+  <Target Name="ApplyExeIconAndCleanPublish" AfterTargets="Publish">
+    <ApplyExeIcon ExePath="$([System.IO.Path]::GetFullPath('$(PublishDir)'))\$(AssemblyName).exe" IconPath="$(MSBuildProjectDirectory)\$(ApplicationIcon)" Condition="'$(ApplicationIcon)' != ''" />
+    <!-- Remove stale .mui-only locale folders left in an incremental publish directory -->
+    <DeleteStaleMuiFolders PublishDir="$([System.IO.Path]::GetFullPath('$(PublishDir)'))" KeepLanguages="$(SupportedWinUILanguages)" />
+  </Target>
 </Project>
